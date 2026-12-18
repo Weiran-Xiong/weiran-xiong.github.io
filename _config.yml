@@ -7,7 +7,7 @@
 
 # Site Settings
 title                    : "Weiran Xiong"
-description              : "Ph.D. student, Fudan University"
+description              : "Ph.D. Candidate, Fudan University"
 repository               : "Weiran-Xiong/weiran-xiong.github.io"
 url                      : "https://weiran-xiong.github.io"
 baseurl                  : ""
@@ -29,7 +29,7 @@ author:
   location         : "Shanghai, China"
   employer         :
   pubmed           : 
-  googlescholar    : 
+  googlescholar    : "https://scholar.google.com/citations?user=d3SyM1gAAAAJ&hl=en"
   email            : "wrxiong26@m.fudan.edu.cn"
   researchgate     :  
   uri              :

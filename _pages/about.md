@@ -17,13 +17,13 @@ redirect_from:
 
 <span class='anchor' id='about-me'></span>
 
-Hi! I'm Weiran Xiong, a Ph.D. student in Applied Mathematics at the [Research Institute of Intelligent Complex Systems](https://iics.fudan.edu.cn/), [Fudan University](https://www.fudan.edu.cn/en/). I'm delighted to study and conduct my research under the supervision of Prof. [Yunzhang Li](https://faculty.fudan.edu.cn/li_yunzhang/zh_CN/index/665374/list/index.htm), with guidance from Prof. [Xinyu Cheng](https://faculty.fudan.edu.cn/%7EEjUrY3/zh_CN/index.htm). Before that, I earned a dual B.S. degree in Mathematics and Economics from [Sichuan University](https://en.scu.edu.cn/), graduating with honors from a Specialized Class jointly cultivated by the [School of Mathematics](https://math.scu.edu.cn/) and the [School of Economics](https://sesu.scu.edu.cn/).
+Hi! I'm Weiran Xiong, a Ph.D. candidate in Complex Systems Science and Engineering at the [Research Institute of Intelligent Complex Systems](https://iics.fudan.edu.cn/), [Fudan University](https://www.fudan.edu.cn/en/). I'm delighted to study and conduct my research in applied mathematics under the supervision of Prof. [Yunzhang Li](https://faculty.fudan.edu.cn/li_yunzhang/zh_CN/index/665374/list/index.htm). Before that, I earned a B.S. in Mathematics and a B.Econ. in Economics from [Sichuan University](https://en.scu.edu.cn/), graduating with honors from a Specialized Class jointly cultivated by the [School of Mathematics](https://math.scu.edu.cn/) and the [School of Economics](https://sesu.scu.edu.cn/).
 
 My research interests include:
-- Scientific Machine Learning
 - Stochastic Control
+- Numerical Analysis
+- Scientific Machine Learning
 - Mathematical Finance
-- Reinforcement Learning
 
 I am passionate about developing innovative mathematical and computational approaches that combine mathematical theory with machine learning methodologies to address challenging problems in science, engineering, and finance. If you are interested in any aspect of me, feel free to reach out for chats, discussions, and collaborations!
 
@@ -34,14 +34,16 @@ I am passionate about developing innovative mathematical and computational appro
 
 <span class='anchor' id='-working-papers-and-preprints'></span>
 # 📝 Working Papers
-- Xinyu Cheng, Yunzhang Li, and **Weiran Xiong**<sup>†</sup>. [Deep Truncated FBSDE Method: A Robust Solver for High-Dimensional Nonlinear PDEs and Fully Coupled FBSDEs](https://arxiv.org/abs/2609.39616). Preprint, 2026.
+- Xinyu Cheng, Yunzhang Li, and **Weiran Xiong**<sup>†</sup>. [Deep Truncated FBSDE Method for High-Dimensional Nonlinear PDEs and Fully Coupled FBSDEs](https://arxiv.org/abs/2609.39616). Under review, 2026.
+- Yunzhang Li, Chi-Wang Shu<sup>†</sup>, and **Weiran Xiong**. [A Total Variation Limiter for Stochastic Conservation Laws with DG Spatial Discretization and SSPRK3-Milstein Time Stepping](https://arxiv.org/abs/2612.28276). Under review, 2026.
 
 
 <span class='anchor' id='-educations'></span>
 # 📖 Education
-- *2026.09 - Present*, Ph.D. in Applied Mathematics, Fudan University, Shanghai, China.
+- *2026.09 - Present*, Ph.D. in Complex Systems Science and Engineering, Fudan University, Shanghai, China.<br>
+  Specialization: Complex Systems Theory (Applied Mathematics).
 - *2024.09 - 2026.08*, M.Phil. in Applied Mathematics, Fudan University, Shanghai, China.
-- *2020.09 - 2024.06*, B.S. in Mathematics and Economics, Sichuan University, Chengdu, China.
+- *2020.09 - 2024.06*, B.S. in Mathematics and B.Econ. in Economics, Sichuan University, Chengdu, China.
 
 
 <span class='anchor' id='-publications'></span>
@@ -50,6 +52,7 @@ I am passionate about developing innovative mathematical and computational appro
 
 <span class='anchor' id='-visits-and-conferences'></span>
 # 💬 Visits and Conferences
+- *2026.10*, Sino-French Autumn School on PDE Control, Sichuan University, Chengdu, China.
 - *2026.09*, Poster presentation, Workshop on Recent Trends in Applied Mathematics and Machine Learning, Jilin University, Changchun, China.
 - *2026.07 - 2026.08*, Summer School on Financial Mathematics and Financial Engineering, Southwestern University of Finance and Economics, Chengdu, China.
 - *2026.07*, Talk, The 11th Shanghai International Symposium on Nonlinear Sciences and Applications, Guilin, China.
@@ -59,6 +62,8 @@ I am passionate about developing innovative mathematical and computational appro
 
 <span class='anchor' id='-honors-and-awards'></span>
 # 🎖️ Honors and Awards
+- *2026.12*, Xianghui Scholarship, Fudan University.
+- *2026.10*, Outstanding Student, Fudan University.
 - *2024.06*, Honors Graduate of Sichuan University.
 - *2024.06*, Outstanding Graduate of Sichuan University.
 - *2023.10*, Outstanding Student Cadre of Sichuan University.
