@@ -13,8 +13,8 @@ url                      : "https://weiran-xiong.github.io"
 baseurl                  : ""
 google_scholar_stats_use_cdn : false
 
-# google analytics
-google_analytics_id      :  # get google_analytics_id from https://analytics.google.com/analytics/
+# GA4 web stream. Leave empty until a measurement ID is available.
+google_analytics_id      : "G-Q5VPNTKP2M"
 
 # SEO Related
 google_site_verification :  7ai12FTk_kqmaKgn9cYAHVws82UCFeCYVZLgwpS__2U

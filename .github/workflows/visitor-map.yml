@@ -1,0 +1,80 @@
+name: Visitor map
+on:
+  schedule:
+    - cron: '23 22 * * *'  # 06:23 in Shanghai
+  workflow_dispatch:
+
+concurrency:
+  group: visitor-map
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  update:
+    if: github.repository_id == '888581173' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Check setup
+        id: config
+        run: |
+          file=.github/visitor-map/settings.json
+          if ! jq -e '(.property_id | test("^[0-9]+$")) and (.project_number | test("^[0-9]+$")) and (.project_id | test("^[a-z][a-z0-9-]+$"))' "$file" >/dev/null; then
+            echo "::notice::Awaiting GA4 and Google Cloud IDs. See .github/visitor-map/README.md."
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then exit 1; fi
+            exit 0
+          fi
+          jq -r '"project=\(.project_id)\nnumber=\(.project_number)\nready=yes"' "$file" >> "$GITHUB_OUTPUT"
+      - name: Prepare independent map history
+        if: steps.config.outputs.ready == 'yes'
+        run: |
+          if git ls-remote --exit-code origin refs/heads/visitor-map >/dev/null; then
+            git fetch --depth=1 origin refs/heads/visitor-map
+            git worktree add --detach map-output FETCH_HEAD
+            test -f map-output/cities.json
+          else
+            test "$?" -eq 2
+            git worktree add --orphan -b visitor-map map-output
+          fi
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: steps.config.outputs.ready == 'yes'
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: .github/visitor-map/requirements.txt
+      - name: Install analytics2map
+        if: steps.config.outputs.ready == 'yes'
+        run: python -m pip install -r .github/visitor-map/requirements.txt
+      - name: Obtain short-lived read-only GA4 access
+        if: steps.config.outputs.ready == 'yes'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        id: google
+        with:
+          project_id: ${{ steps.config.outputs.project }}
+          workload_identity_provider: projects/${{ steps.config.outputs.number }}/locations/global/workloadIdentityPools/homepage-map/providers/github
+          service_account: homepage-map@${{ steps.config.outputs.project }}.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/analytics.readonly
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Get city totals and render map
+        if: steps.config.outputs.ready == 'yes'
+        env:
+          GA_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: python .github/visitor-map/build.py map-output
+      - name: Publish only aggregate counts and the SVG
+        if: steps.config.outputs.ready == 'yes'
+        working-directory: map-output
+        run: |
+          if [ ! -f cities.json ]; then exit 0; fi
+          git add -- cities.json
+          if [ -f world.svg ]; then git add -- world.svg; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh cumulative visitor map'
+          git push origin HEAD:refs/heads/visitor-map

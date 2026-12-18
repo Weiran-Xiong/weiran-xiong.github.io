@@ -1,0 +1,5 @@
+analytics2map @ https://codeload.github.com/michaelsaxon/analytics2map/zip/e06a94e74fead9355b5710fc82ce98ef13656b6f#sha256=31c011e1673851695f38cb1fd26b8a48868dbd49e9d3107580e2e0fed33d83be
+geonamescache==3.0.2
+google-analytics-data>=0.18,<1
+cartopy>=0.23,<1
+pydantic>=2.9,<3
