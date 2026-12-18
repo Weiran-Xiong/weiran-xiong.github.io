@@ -64,11 +64,11 @@ I am passionate about developing innovative mathematical and computational appro
 # 🎖️ Honors and Awards
 - *2026.12*, Xianghui Scholarship, Fudan University.
 - *2026.10*, Outstanding Student, Fudan University.
-- *2024.06*, Honors Graduate of Sichuan University.
-- *2024.06*, Outstanding Graduate of Sichuan University.
-- *2023.10*, Outstanding Student Cadre of Sichuan University.
-- *2022.10*, Outstanding Student of Sichuan University.
-- *2021.10*, Outstanding Student of Sichuan University.
+- *2024.06*, Honors Graduate, Sichuan University.
+- *2024.06*, Outstanding Graduate, Sichuan University.
+- *2023.10*, Outstanding Student Cadre, Sichuan University.
+- *2022.10*, Outstanding Student, Sichuan University.
+- *2021.10*, Outstanding Student, Sichuan University.
 
 
 <span class='anchor' id='-teaching'></span>
