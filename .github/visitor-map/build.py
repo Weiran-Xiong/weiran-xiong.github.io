@@ -117,6 +117,10 @@ def render(totals, output):
     svg = output / "visitors-world.svg"
     doc = ET.parse(svg)
     root = doc.getroot()
+    # The pinned renderer emits one circle per prevalidated point, in insertion order.
+    # Fail on a count mismatch instead of publishing incorrect labels.
+    for dot, (location, _) in zip(root.iter(SVG + "circle"), points.values(), strict=True):
+        ET.SubElement(dot, SVG + "title").text = location.city
     # Replace the upstream event-count banner with geographic coverage only.
     root.remove(root.find(SVG + "text"))
     root.remove(root.find(SVG + "rect[@rx]"))

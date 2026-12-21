@@ -1,15 +1,19 @@
 {% if site.google_analytics_id and site.google_analytics_id != "" %}
 {% assign map_url = "https://raw.githubusercontent.com/" | append: site.repository | append: "/visitor-map/world.svg" %}
 <div id="visitor-map" hidden style="max-width: 740px; margin: 1.5rem auto 0; padding: 0 12px; text-align: center;">
-  <a href="{{ map_url }}" target="_blank" rel="noopener" title="Enlarge visitor map">
-    <img src="{{ map_url }}" alt="World map of visitor locations with totals for mapped cities and countries or regions"
-         style="display:block; width:100%; height:auto;" referrerpolicy="no-referrer"
-         onload="this.parentNode.href=this.src; this.parentNode.parentNode.hidden=false;"
-         onerror="this.onerror=null; this.src='https://cdn.jsdelivr.net/gh/{{ site.repository }}@visitor-map/world.svg';">
-  </a>
+  <div class="map-surface">
+    <a href="{{ map_url }}" target="_blank" rel="noopener" aria-label="Enlarge visitor map" style="display:block;">
+      <img src="{{ map_url }}" alt="World map of visitor locations with totals for mapped cities and countries or regions"
+           style="display:block; width:100%; height:auto;" referrerpolicy="no-referrer"
+           onload="this.parentNode.href=this.src; this.closest('#visitor-map').hidden=false;"
+           onerror="this.onerror=null; this.src='https://cdn.jsdelivr.net/gh/{{ site.repository }}@visitor-map/world.svg';">
+    </a>
+    <div class="map-hint" aria-hidden="true" hidden></div>
+  </div>
   <small style="font-size:12px; color:#65717d;">Google Analytics ·
     <a href="https://github.com/michaelsaxon/analytics2map" rel="noopener">analytics2map</a> ·
     <a href="https://www.geonames.org/" rel="noopener">GeoNames</a>
   </small>
 </div>
+<script src="{{ site.baseurl }}/assets/js/visitor-map.js" defer></script>
 {% endif %}
