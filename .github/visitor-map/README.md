@@ -31,7 +31,7 @@
 
 ## 交互底图与数据来源
 
-- Flag Counter 和地图共用同一宽度，内容最大宽度为 1000 像素。地图始终按 2∶1 的等距圆柱投影绘制，城市、河流、边界和地形使用同一经纬度变换。缩放只改变视图。两项统计取自地图 SVG 内的前两个指标，旧版三项统计文件也可以直接读取。
+- Flag Counter 和地图共用同一宽度，内容最大宽度为 860 像素。交互地图的窗口比例为 2∶1，采用[米勒圆柱投影](https://proj.org/en/stable/operations/projections/mill.html)。默认视野从北纬 84° 到约南纬 58°，放大后可拖动查看极区。边界、河湖、地形、地名和访客点使用同一投影。原始 SVG 仍按等距圆柱投影导出，供旧版归档和无交互的简版地图使用。两项统计取自地图 SVG 内的前两个指标，旧版三项统计文件也可以直接读取。
 - 双击空白处或点加号放大，放大后可拖动和滚轮缩放。点击标记可放大其周边，点复位按钮或按 Esc 返回全图。不同屏幕会按可用空间调整英文标注。实线为国界，虚线为一级行政区边界，省州及城市地名随比例尺逐步显示。底图的普通地名只用于定位，不代表有访客。
 - `assets/visitor-map/` 中的静态文件随主页发布。首屏使用 `world.json`、`ocean.webp` 和 `relief.webp`。放大后按需加载 `regions.json` 和当前区域的 `terrain-列-行.webp`。无需第三方地图密钥。访客图每次更新只需原有的 GitHub Actions 任务，静态地理资料无需每日生成。无法加载交互层时保留简版 SVG。
 - 国家名及国界采用 [Natural Earth China POV](https://www.naturalearthdata.com/blog/admin-0-countries-point-of-views/)。一级行政区及主要城市取自 [Natural Earth 1∶1000 万文化地理数据](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/)，一级行政区根据中国视角字段和中国轮廓过滤。河湖取自 [Natural Earth 自然地理数据](https://www.naturalearthdata.com/downloads/10m-physical-vectors/)。各层在简化后保留经纬度，供区域概览。
