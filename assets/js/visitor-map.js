@@ -29,6 +29,9 @@
     if (!ctx) throw new Error('Canvas unavailable');
     const [land, borders] = paths.map(data => projectPath(data, projectY));
     const assets = new Map();
+    const tileFolder = 'regions-d3385d47576b/';
+    const tiles = new Map(), terrainImages = new Map();
+    let previousLayers = [];
     const base = {rivers: [], lakes: [], countries: []};
     const extra = {rivers: [], lakes: [], lines: [], labels: [], places: []};
     const oceanNames = [
@@ -43,21 +46,46 @@
       [134, 40.8, 'Sea of Japan', 8], [-85, 59, 'Hudson Bay', 3],
     ];
     for (const row of oceanNames) row[1] = miller(row[1]);
-    let scene, frame, requestedDetail = false;
+    let scene, frame, settleTimer;
 
     function refresh() {
       if (!frame && scene) frame = requestAnimationFrame(paint);
     }
 
-    function texture(name) {
-      if (!assets.has(name)) {
-        const image = new Image();
-        assets.set(name, image);
+    // Keep only the most recently used offscreen tiles. A wide viewport can
+    // span more than the normal limit, so never evict a visible cell.
+    function trim(cache, limit, visible, release) {
+      for (const [key, entry] of cache) {
+        if (cache.size <= limit) break;
+        if (visible.has(key)) continue;
+        cache.delete(key);
+        release(entry);
+      }
+    }
+
+    function touch(cache, key, entry) {
+      cache.delete(key);
+      cache.set(key, entry);
+    }
+
+    function texture(name, terrain = false) {
+      const cache = terrain ? terrainImages : assets;
+      let image = cache.get(name);
+      if (!image || (image.retryAt && Date.now() >= image.retryAt)) {
+        image = new Image();
+        image.decoding = 'async';
+        if (terrain) image.fetchPriority = 'low';
         image.onload = refresh;
+        image.onerror = () => { image.retryAt = Date.now() + 10000; };
         image.src = assetRoot + name + '.webp';
       }
-      const image = assets.get(name);
+      touch(cache, name, image);
       return image.naturalWidth ? image : null;
+    }
+
+    function releaseImage(image) {
+      image.onload = image.onerror = null;
+      image.removeAttribute('src');
     }
 
     // Store bounding boxes once to skip offscreen segments while dragging.
@@ -73,26 +101,114 @@
       return {west, east, south, north, coords, start, level: start ? coords[0] : 1};
     }
 
-    async function layer(name, target) {
+    async function loadOverview() {
       try {
-        const response = await fetch(assetRoot + name + '.json');
-        if (!response.ok) throw new Error('Map layer unavailable');
+        const response = await fetch(assetRoot + 'world.json');
+        if (!response.ok) throw new Error('Map overview unavailable');
         const data = await response.json();
-        for (const key of ['lakes', 'rivers', 'lines']) {
-          if (data[key]) data[key] = data[key].map(item => line(item, key === 'lines' ? 0 : 1));
+        for (const key of ['lakes', 'rivers']) {
+          base[key] = data[key].map(item => line(item, 1));
         }
-        for (const key of ['countries', 'labels', 'places']) {
-          if (data[key]) for (const row of data[key]) row[1] = miller(row[1]);
-        }
-        Object.assign(target, data);
+        for (const row of data.countries) row[1] = miller(row[1]);
+        base.countries = data.countries;
         refresh();
       } catch (error) {
-        // Continue to show the other layers and live cities independently.
-        console.warn('Could not load ' + name + ' map layer', error);
+        console.warn('Could not load map overview', error);
       }
     }
 
-    layer('world', base);
+    loadOverview();
+
+    // Only static tiles have content-versioned URLs. Keep the live visitor
+    // SVG and the overview on their normal HTTP revalidation schedule.
+    async function loadTile(key, entry, priority, retry) {
+      try {
+        const response = await fetch(assetRoot + tileFolder + key + '.json', {
+          cache: retry ? 'reload' : 'force-cache', priority, signal: entry.controller.signal
+        });
+        if (!response.ok) throw new Error('Map tile unavailable');
+        const data = await response.json();
+        if (tiles.get(key) !== entry) return;
+        for (const [kind, features] of Object.entries(data)) {
+          for (const item of features) {
+            const row = item[1];
+            if (kind === 'labels' || kind === 'places') row[1] = miller(row[1]);
+            else item[1] = line(row, kind === 'lines' ? 0 : 1);
+          }
+        }
+        entry.data = data;
+      } catch (error) {
+        if (entry.controller.signal.aborted) return;
+        entry.retryAt = Date.now() + 5000;
+        console.warn('Could not load map tile', key, error);
+      }
+      // An offscreen or failed request must not replace the current view.
+      if (tiles.get(key) === entry) refresh();
+    }
+
+    function tile(key, request, priority) {
+      let entry = tiles.get(key);
+      if (request && (!entry || Date.now() >= entry.retryAt)) {
+        const retry = Boolean(entry);
+        entry = {controller: new AbortController()};
+        tiles.set(key, entry);
+        loadTile(key, entry, priority, retry);
+      }
+      if (entry) touch(tiles, key, entry);
+      return entry;
+    }
+
+    // A feature crossing a tile edge has the same index in both tiles.
+    // Merge only when the visible data changes, preserving label priority.
+    function mergeTiles(layers) {
+      if (layers.length === previousLayers.length &&
+          layers.every((layer, i) => layer === previousLayers[i])) return;
+      previousLayers = layers;
+      for (const kind of Object.keys(extra)) {
+        const byIndex = new Map();
+        for (const layer of layers) {
+          if (layer[kind]) for (const [id, row] of layer[kind]) byIndex.set(id, row);
+        }
+        extra[kind] = Array.from(byIndex.keys()).sort((a, b) => a - b).map(id => byIndex.get(id));
+      }
+    }
+
+    function cellsInView(west, east, south, north) {
+      const cells = [];
+      for (let y = 0; y < 3; y++) {
+        const upper = 90 - y * 60;
+        if (miller(upper) <= south || miller(upper - 60) >= north) continue;
+        for (let x = 0; x < 6; x++) {
+          const left = x * 60 - 180;
+          if (left >= east || left + 60 <= west) continue;
+          cells.push({id: x + '-' + y, x, upper});
+        }
+      }
+      return cells;
+    }
+
+    function regions(cells, scale, ready) {
+      const visible = new Set(), layers = [];
+      const show = scale >= 2.6;
+      const admin = cells.map(({id}) => {
+        const key = 'admin-' + id;
+        visible.add(key);
+        const entry = tile(key, ready, show ? 'high' : 'low');
+        if (show && entry?.data) layers.push(entry.data);
+        return entry;
+      });
+      // Each cell can display its detail even if a neighboring tile is slow.
+      if (show) {
+        for (const [i, {id}] of cells.entries()) {
+          const key = 'detail-' + id;
+          visible.add(key);
+          const entry = tile(key, ready && (admin[i]?.data || admin[i]?.retryAt), 'low');
+          if (entry?.data) layers.push(entry.data);
+        }
+      }
+      trim(tiles, 12, visible, entry => entry.controller.abort());
+      mergeTiles(layers);
+    }
 
     function paint() {
       frame = 0;
@@ -119,10 +235,18 @@
                                                dx * dpr, (dy - top * unit) * dpr);
       const geographic = () => ctx.setTransform(deg * dpr, 0, 0, -deg * dpr,
                                                 -west * deg * dpr, latTop * deg * dpr);
-      if (density > 2 && !requestedDetail) {
-        requestedDetail = true;
-        layer('regions', extra);
+      const cells = scale > 2.3 ? cellsInView(west, east, south, latTop) : [];
+      // At the first zoom, warm the center of the next boundary-level view.
+      // A short delay avoids downloading intermediate views during a drag.
+      let regionCells = cells;
+      if (zoom > 1 && scale < 2.6) {
+        const lon = (west + east) / 2, y = (latTop + south) / 2;
+        const nextZoom = 2 ** Math.ceil(Math.log2(2600 / width));
+        const half = 180 / nextZoom;
+        regionCells = cellsInView(lon - half, lon + half, y - half / 2, y + half / 2);
       }
+      regions(regionCells, scale, !settleTimer);
+
       // Warp only visible bands of the original latitude-linear relief grids.
       // Adjacent bands share device-pixel edges so seams do not appear on zoom.
       function terrain(image, x, upper, degrees, lonSpan) {
@@ -155,17 +279,15 @@
       ctx.fillStyle = '#cde7c2';
       ctx.fillRect(0, 0, width, height);
       terrain(texture('relief'), dx, 90, 180, 360);
-      if (scale > 2.3) {
-        for (let y = 0; y < 3; y++) {
-          const upper = 90 - 60 * y;
-          if (miller(upper) <= south || miller(upper - 60) >= latTop) continue;
-          for (let x = 0; x < 6; x++) {
-            const x0 = dx + x * 60 * deg;
-            if (x0 >= width || x0 + 60 * deg <= 0) continue;
-            terrain(texture('terrain-' + x + '-' + y), x0, upper, 60, 60);
-          }
+      const visibleImages = new Set();
+      for (const {id, x, upper} of cells) {
+        const key = 'terrain-' + id;
+        visibleImages.add(key);
+        if (!settleTimer || terrainImages.has(key)) {
+          terrain(texture(key, true), dx + x * 60 * deg, upper, 60, 60);
         }
       }
+      trim(terrainImages, 6, visibleImages, releaseImage);
       ctx.restore();
 
       function trace(segments, closed) {
@@ -286,6 +408,11 @@
 
     return (left, north, zoom) => {
       scene = {left, north, zoom};
+      clearTimeout(settleTimer);
+      settleTimer = zoom > 1 ? setTimeout(() => {
+        settleTimer = null;
+        refresh();
+      }, 90) : null;
       refresh();
     };
   }

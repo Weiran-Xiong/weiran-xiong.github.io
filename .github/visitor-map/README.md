@@ -57,7 +57,13 @@ Flag Counter and the map share an 800 px maximum width. The interactive map uses
 - Solid lines show international borders. Dashed lines show first-level administrative boundaries. Regional and city names appear as space permits. Basemap labels provide geographic context independently of visitor markers.
 - Tooltips use `USA`, `UK` and `Singapore` as short labels. Cities in Hong Kong, Macao and Taiwan use `China`. The renderer also checks coordinates with the source code `IN` against the map's China polygon. Display labels leave the underlying coverage codes unchanged.
 
-The site serves geographic assets from `assets/visitor-map/`. The overview loads `world.json`, `ocean.webp` and `relief.webp`. At higher zoom levels the client loads `regions.json` and visible `terrain-{column}-{row}.webp` tiles on demand. These assets are independent of daily updates and require no external map key.
+### Geographic assets and caching
+
+The overview uses `world.json`, `ocean.webp` and `relief.webp` under `assets/visitor-map/`. Zooming in requests a subset of the 60° grid. The first zoom preloads administrative boundaries and labels near the center of the next view. Each view draws available boundaries immediately and fetches rivers, lakes and city names separately. A short delay skips intermediate views during a drag. Missing tiles leave the base map and visitor markers usable.
+
+The renderer reuses up to 12 regional data tiles and six high-resolution terrain images, keeping all visible tiles if a view needs more. It releases the least recently used offscreen resources first. Versioned geographic files use the browser's HTTP cache. The visitor SVG follows its normal refresh policy so daily updates remain independent.
+
+To rebuild the geographic tiles after updating `assets/visitor-map/regions.json`, run `python .github/visitor-map/tile_regions.py` from the repository root. Set `tileFolder` in `assets/js/visitor-map.js` to the generated folder name with a trailing slash. Publish the folder and script together. The folder name includes a digest of the tile contents. The interactive map reads the generated tiles. The original regional dataset remains available for rebuilds and older clients. No third-party map key is required.
 
 ## Data sources
 
