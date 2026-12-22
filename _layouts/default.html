@@ -32,9 +32,18 @@ layout: compress
     {% include scripts.html %}
 
     <div class="visitor-stats">
-      <a class="visitor-flags" href="https://info.flagcounter.com/cRvL">
-        <img src="https://s01.flagcounter.com/count2/cRvL/bg_FFFFFF/txt_000000/border_CCCCCC/columns_8/maxflags_21/viewers_0/labels_1/pageviews_1/flags_0/percent_0/" alt="Flag Counter" border="0">
-      </a>
+      {% assign flag_archive = "https://raw.githubusercontent.com/" | append: site.repository | append: "/visitor-map/flag-counter.svg" %}
+      {% if site.flag_counter_archive %}
+        <a class="visitor-flags" href="{{ flag_archive }}">
+          <img src="{{ flag_archive }}" alt="Archived visitor totals">
+        </a>
+      {% else %}
+        <a class="visitor-flags" href="https://info.flagcounter.com/cRvL">
+          <img src="https://s01.flagcounter.com/count2/cRvL/bg_FFFFFF/txt_000000/border_CCCCCC/columns_8/maxflags_255/viewers_0/labels_1/pageviews_1/flags_0/percent_0/"
+               alt="Flag Counter" border="0"
+               onerror="this.onerror=null; this.parentNode.href='{{ flag_archive }}'; this.alt='Archived visitor totals'; this.src='{{ flag_archive }}';">
+        </a>
+      {% endif %}
       {% include visitor-map.html %}
     </div>
 

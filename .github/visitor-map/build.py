@@ -1,7 +1,6 @@
 """Merge GA4 city totals into an archive and draw the public analytics2map SVG."""
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
-from http.client import HTTPException, HTTPSConnection
 from itertools import pairwise
 from math import log1p
 from pathlib import Path
@@ -95,32 +94,21 @@ def update(settings, previous, today, fetch):
                 totals=dict(current))
 
 
-def flag_coverage(counter, previous):
+def flag_coverage(counter, previous, output):
     """Accumulate country codes separately from GA4 page views and city markers."""
     counter_id = counter["id"]
     codes = set(counter["countries"])
     if previous.get("id") == counter_id:
         codes.update(previous["countries"])
 
-    # Request only the public country summary. Never load the counting image.
-    # Do not follow redirects, or allow an unavailable summary to block GA4.
-    connection = HTTPSConnection("s01.flagcounter.com", timeout=8)
-    try:
-        connection.request("GET", f"/countries/{counter_id}/")
-        response = connection.getresponse()
-        if response.status != 200:
-            raise OSError(f"HTTP {response.status}")
-        html = response.read(1_000_000).decode("utf-8", errors="replace")
-        # Each flag row links to a country chart for this specific counter.
-        pattern = rf"""href=["']?/detail30/([a-z]{{2}})/{re.escape(counter_id)}(?=["'\s>/])"""
-        found = {code.upper() for code in re.findall(pattern, html)}
-        if not found:
-            raise OSError("no country rows found")
-        codes.update(found)
-    except (HTTPException, OSError) as error:
-        print(f"::warning::Flag Counter unavailable ({error}). Keeping saved countries.")
-    finally:
-        connection.close()
+    snapshot = output / "flag-counter.json"
+    if snapshot.exists():
+        try:
+            saved = json.loads(snapshot.read_text(encoding="utf-8"))
+            if saved["id"] == counter_id and isinstance(saved["countries"], dict):
+                codes.update(saved["countries"])
+        except (OSError, ValueError, KeyError, TypeError):
+            print("::warning::Unreadable counter archive. Keeping saved countries.")
     valid = codes.intersection(GeonamesCache().get_countries())
     return {"id": counter_id, "countries": sorted(valid)}
 
@@ -298,7 +286,7 @@ def main(output):
     if not state["totals"]:
         print("No reported page views yet. The existing footer remains visible.")
         return
-    flags = flag_coverage(settings["flag_counter"], (previous or {}).get("flag_counter", {}))
+    flags = flag_coverage(settings["flag_counter"], (previous or {}).get("flag_counter", {}), output)
     state["flag_counter"] = flags
     rendered = render(state["totals"], output, flags["countries"],
                       settings["flag_counter"].get("historical_city_weights"))

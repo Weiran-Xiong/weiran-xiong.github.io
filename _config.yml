@@ -16,6 +16,9 @@ google_scholar_stats_use_cdn : false
 # GA4 web stream. Leave empty until a measurement ID is available.
 google_analytics_id      : "G-Q5VPNTKP2M"
 
+# Use the last verified snapshot if the live counter has been reset.
+flag_counter_archive     : false
+
 # SEO Related
 google_site_verification :  7ai12FTk_kqmaKgn9cYAHVws82UCFeCYVZLgwpS__2U
 bing_site_verification   :  # get bing_site_verification from https://www.bing.com/webmasters/about

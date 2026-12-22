@@ -1,9 +1,22 @@
 # Visitor map
 
-GitHub Pages serves the homepage from `main`. The [Visitor map workflow](https://github.com/Weiran-Xiong/weiran-xiong.github.io/actions/workflows/visitor-map.yml) runs daily at 06:23 China Standard Time (22:23 UTC on the previous day). GitHub may queue scheduled runs. The workflow publishes two files to the separate `visitor-map` branch.
+GitHub Pages serves the homepage from `main`. The [Visitor map workflow](https://github.com/Weiran-Xiong/weiran-xiong.github.io/actions/workflows/visitor-map.yml) runs daily at 06:23 China Standard Time (22:23 UTC on the previous day). GitHub may queue scheduled runs. The workflow publishes the following files to the separate `visitor-map` branch.
 
 - [cities.json](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/cities.json) stores cumulative city totals, the archive cutoff date and country coverage.
 - [world.svg](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/world.svg) supplies the map geometry, markers and summary counts. It also serves as the static fallback.
+- [flag-counter.json](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/flag-counter.json) holds the latest verified country counts, visitor total and pageviews.
+- [flag-counter.svg](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/flag-counter.svg) is a standalone image with the snapshot date and totals.
+- [flag-counter/](https://github.com/Weiran-Xiong/weiran-xiong.github.io/tree/visitor-map/flag-counter) holds daily `YYYY-MM-DD.json` snapshots in China Standard Time. A second successful run on the same day updates that day's file. Earlier revisions remain in Git history.
+
+## Flag Counter backup and recovery
+
+The workflow reads the public country list and lifetime totals before Google authentication. It never requests the counting image. Pushes to the backup code or workflow on `main` run the backup alone. Scheduled and manual runs also refresh the city map.
+
+The first report must match or exceed the [initial totals](flag-counter-baseline.json). Later reports must also preserve all previous countries and cumulative counts. A missing page, duplicate country, total mismatch or decrease fails the backup. Check the failed run in Actions and retry after checking the source. No individual visits are stored. Differences between public snapshots may reveal daily changes.
+
+The homepage uses the live counter with up to 255 flags in eight columns. If the image fails to load, the page displays the last published snapshot. If the service serves a reset or placeholder image, set `flag_counter_archive: true` in `_config.yml` and publish the site to display the archive instead. Archive mode does not request the counting image. Revert this setting when the live counter is usable again.
+
+To recover a past image locally, download the corresponding daily JSON and run `python .github/visitor-map/restore.py YYYY-MM-DD.json recovered.svg`. The image uses two-letter codes and can be opened offline. This recovers a display of the totals. It cannot restore records on Flag Counter's servers.
 
 The map appears below Flag Counter once the workflow can locate a city. The homepage hides the map if both SVG sources fail.
 
@@ -25,7 +38,7 @@ The map appears below Flag Counter once the workflow can locate a city. The home
 
 The workflow filters GA4 [screenPageViews](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) by hostname and groups views by country or region code and city. Repeat views count. Flag Counter maintains its own pageview total. Differences in collection, blocking and reporting times can affect the two sources.
 
-- **Countries / regions** counts distinct two-letter codes across GA4 and the [Flag Counter country summary](https://s01.flagcounter.com/countries/cRvL/). Each run checks the summary once and retains existing codes if the page is unavailable or its format changes. New codes alone do not create city markers.
+- **Countries / regions** counts distinct two-letter codes across GA4 and the [Flag Counter country summary](https://s01.flagcounter.com/countries/cRvL/). The map reads the latest validated counter snapshot and retains previously recorded codes if the source is unavailable. New codes alone do not create city markers.
 - **Mapped cities** counts distinct plotted locations, including representative cities. A country can contribute to coverage even when its city is missing or cannot be located. Cities with the same normalized name and country code can share a marker.
 - **Marker size** follows a fixed logarithmic curve. Each city's weight combines cumulative GA4 views with its fixed historical weight, if any. Rebuilding the map applies that weight once. The archive fields `totals` and `archived` contain only GA4 counts.
 
@@ -40,11 +53,11 @@ Flag Counter provides country-level data. The `flag_counter.historical_city_weig
 | JP, US, DE, HK, JO, GB, SG | 9, 5, 4, 2, 1, 1 and 1 respectively, distributed across representative cities |
 | CN | Guangzhou and Shanghai use GA4 data. Beijing, Chengdu, Wuhan, Changchun, Shenzhen and Nanchong each have one illustrative unit. The 14 visitors counted by Flag Counter add no further weight. |
 
-## Archive and recovery
+## City archive and recovery
 
 The archive accumulates across calendar years. Each run fills gaps since the last cutoff and queries the most recent four calendar days again to capture late reports. Earlier corrections require a separate rebuild. The configured start date is 1 December 2026. Available data begins when GA4 collection starts.
 
-Keep `property_id`, `hostname` and `start_date` consistent with the archive. The build stops if the source changes or cumulative views decrease. Back up both output files together and restore them from the same commit if needed. If [GitHub disables the scheduled workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) after prolonged inactivity, re-enable it in Actions and run it manually.
+Keep `property_id`, `hostname` and `start_date` consistent with the archive. The build stops if the source changes or cumulative views decrease. Back up `cities.json` and `world.svg` together and restore them from the same commit if needed. If [GitHub disables the scheduled workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) after prolonged inactivity, re-enable it in Actions and run it manually.
 
 The public archive contains aggregates. Comparing revisions may reveal daily changes by city. The reporting query requests no user identifiers, IP addresses or individual visit timestamps. GA4 collection settings remain separate.
 

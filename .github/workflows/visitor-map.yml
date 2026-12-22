@@ -3,6 +3,14 @@ on:
   schedule:
     - cron: '23 22 * * *'  # 06:23 in Shanghai
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/visitor-map/flag_counter.py'
+      - '.github/visitor-map/flag-counter-baseline.json'
+      - '.github/visitor-map/restore.py'
+      - '.github/visitor-map/test_flag_counter.py'
+      - '.github/workflows/visitor-map.yml'
 
 concurrency:
   group: visitor-map
@@ -19,8 +27,34 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Prepare visitor history
+        run: |
+          if git ls-remote --exit-code origin refs/heads/visitor-map >/dev/null; then
+            git fetch --depth=1 origin refs/heads/visitor-map
+            git worktree add --detach map-output FETCH_HEAD
+          else
+            test "$?" -eq 2
+            git worktree add --orphan -b visitor-map map-output
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Check and archive Flag Counter totals
+        id: counter
+        continue-on-error: true
+        run: |
+          python3 -B .github/visitor-map/test_flag_counter.py
+          python3 -B .github/visitor-map/flag_counter.py map-output
+      - name: Publish the validated counter snapshot
+        if: steps.counter.outcome == 'success'
+        working-directory: map-output
+        run: |
+          git add -- flag-counter.json flag-counter.svg flag-counter/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Archive daily Flag Counter totals'
+          git push origin HEAD:refs/heads/visitor-map
       - name: Check setup
         id: config
+        if: github.event_name != 'push'
         run: |
           file=.github/visitor-map/settings.json
           if ! jq -e '(.property_id | test("^[0-9]+$")) and (.project_number | test("^[0-9]+$")) and (.project_id | test("^[a-z][a-z0-9-]+$"))' "$file" >/dev/null; then
@@ -29,17 +63,6 @@ jobs:
             exit 0
           fi
           jq -r '"project=\(.project_id)\nnumber=\(.project_number)\nready=yes"' "$file" >> "$GITHUB_OUTPUT"
-      - name: Prepare independent map history
-        if: steps.config.outputs.ready == 'yes'
-        run: |
-          if git ls-remote --exit-code origin refs/heads/visitor-map >/dev/null; then
-            git fetch --depth=1 origin refs/heads/visitor-map
-            git worktree add --detach map-output FETCH_HEAD
-            test -f map-output/cities.json
-          else
-            test "$?" -eq 2
-            git worktree add --orphan -b visitor-map map-output
-          fi
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         if: steps.config.outputs.ready == 'yes'
         with:
@@ -66,7 +89,7 @@ jobs:
         env:
           GA_TOKEN: ${{ steps.google.outputs.access_token }}
         run: python .github/visitor-map/build.py map-output
-      - name: Publish only aggregate counts and the SVG
+      - name: Publish city totals and the map
         if: steps.config.outputs.ready == 'yes'
         working-directory: map-output
         run: |
@@ -74,7 +97,10 @@ jobs:
           git add -- cities.json
           if [ -f world.svg ]; then git add -- world.svg; fi
           if git diff --cached --quiet; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Refresh cumulative visitor map'
           git push origin HEAD:refs/heads/visitor-map
+      - name: Report a missed counter backup
+        if: always() && steps.counter.outcome == 'failure'
+        run: |
+          echo "::error::No new Flag Counter snapshot was published. Check the counter report and previous totals."
+          exit 1
