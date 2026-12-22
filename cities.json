@@ -1,13 +1,15 @@
 {
-  "archived": {},
+  "archived": {
+    "CN|Guangzhou": 5
+  },
   "source": {
     "hostname": "weiran-xiong.github.io",
     "property_id": "570827212",
     "start_date": "2026-12-01"
   },
-  "through": "2026-12-17",
+  "through": "2026-12-18",
   "totals": {
-    "CN|Guangzhou": 7,
+    "CN|Guangzhou": 14,
     "CN|Shanghai": 3
   }
 }
