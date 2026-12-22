@@ -1,0 +1,31 @@
+{
+  "archived": {
+    "CN|Guangzhou": 5
+  },
+  "display_totals": {
+    "CN|Guangzhou": 15,
+    "CN|Shanghai": 6
+  },
+  "flag_counter": {
+    "countries": [
+      "CN",
+      "DE",
+      "GB",
+      "HK",
+      "JO",
+      "JP",
+      "SG",
+      "US"
+    ]
+  },
+  "source": {
+    "hostname": "weiran-xiong.github.io",
+    "property_id": "570827212",
+    "start_date": "2026-12-01"
+  },
+  "through": "2026-12-18",
+  "totals": {
+    "CN|Guangzhou": 15,
+    "CN|Shanghai": 6
+  }
+}

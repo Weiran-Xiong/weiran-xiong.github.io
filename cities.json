@@ -2,6 +2,10 @@
   "archived": {
     "CN|Guangzhou": 5
   },
+  "display_totals": {
+    "CN|Guangzhou": 15,
+    "CN|Shanghai": 6
+  },
   "flag_counter": {
     "countries": [
       "CN",
@@ -12,8 +16,7 @@
       "JP",
       "SG",
       "US"
-    ],
-    "id": "cRvL"
+    ]
   },
   "source": {
     "hostname": "weiran-xiong.github.io",
