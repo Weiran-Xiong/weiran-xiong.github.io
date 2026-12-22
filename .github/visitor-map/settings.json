@@ -3,5 +3,31 @@
   "project_id": "homepage-518114",
   "project_number": "665642161958",
   "start_date": "2026-12-01",
-  "hostname": "weiran-xiong.github.io"
+  "hostname": "weiran-xiong.github.io",
+  "flag_counter": {
+    "id": "cRvL",
+    "countries": ["CN", "JP", "US", "DE", "HK", "JO", "GB", "SG"],
+    "historical_city_weights": {
+      "CN|Beijing": 1,
+      "CN|Chengdu": 1,
+      "CN|Wuhan": 1,
+      "CN|Changchun": 1,
+      "CN|Shenzhen": 1,
+      "CN|Nanchong": 1,
+      "JP|Tokyo": 5,
+      "JP|Kyoto": 2,
+      "JP|Sapporo": 2,
+      "US|Cambridge": 2,
+      "US|Berkeley": 1,
+      "US|Chicago": 1,
+      "US|New York City": 1,
+      "DE|Berlin": 2,
+      "DE|Erlangen": 1,
+      "DE|Munich": 1,
+      "HK|Hong Kong": 2,
+      "JO|Amman": 1,
+      "GB|London": 1,
+      "SG|Singapore": 1
+    }
+  }
 }
