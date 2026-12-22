@@ -28,7 +28,7 @@ My research interests include:
 I am passionate about developing innovative mathematical and computational approaches that combine mathematical theory with machine learning methodologies to address challenging problems in science, engineering, and finance. If you are interested in any aspect of me, feel free to reach out for chats, discussions, and collaborations!
 
 
-<span class='anchor' id='-news'></span>        <!-- 与navigation.yml对应 -->
+<span class='anchor' id='-news'></span> <!-- Keep this anchor in sync with _data/navigation.yml. -->
 <!-- # 🔥 News -->
 
 
