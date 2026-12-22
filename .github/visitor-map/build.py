@@ -74,7 +74,7 @@ def report(client, settings, start, end):
 
 
 def update(settings, previous, today, fetch):
-    """Freeze completed months once the last four reporting days have settled."""
+    """Archive totals and refresh the last four days to absorb reporting delays."""
     start = date.fromisoformat(settings["start_date"])
     source = {k: settings[k] for k in ("property_id", "hostname", "start_date")}
     if previous is None:
@@ -85,28 +85,14 @@ def update(settings, previous, today, fetch):
     cutoff = max(start - DAY, today - 4 * DAY)
     if cursor < start or cursor > cutoff + DAY:
         raise ValueError("Invalid archive date. Check the clock and archive.")
-    # Keep one month boundary in the existing aggregate archive. Never rewind
-    # a legacy checkpoint already in this month or publish visit dates.
-    first = today.replace(day=1)
-    cutoff = max(cursor - DAY, min(cutoff, first - DAY))
     archive = Counter(previous["archived"])
     if cursor <= cutoff:
         archive.update(fetch(cursor, cutoff))
-    if cutoff >= first:
-        # Only during migration from the previous rolling four-day archive.
-        prior = fetch(start, first - DAY) if start < first else Counter()
-        current = archive + fetch(cursor, today)
-    else:
-        prior = archive.copy()
-        if cutoff + DAY < first:
-            prior.update(fetch(cutoff + DAY, first - DAY))
-        current = prior + fetch(max(start, first), today)
+    current = archive + fetch(cutoff + DAY, today)
     if sum(current.values()) < sum(previous["totals"].values()):
         raise ValueError("Cumulative views decreased. Inspect GA4 before replacing the map.")
-    state = dict(source=source, through=cutoff.isoformat(), archived=dict(archive),
-                 totals=dict(current))
-    # Only cumulative counts are persisted. The pre-month set stays in memory.
-    return state, set(prior)
+    return dict(source=source, through=cutoff.isoformat(), archived=dict(archive),
+                totals=dict(current))
 
 
 def flag_coverage(counter, previous):
@@ -192,16 +178,17 @@ def basemap(root, scale, offset):
                for line in boundaries]
     layer = ET.Element(SVG + "g", id="geography", transform="scale(.01)")
     layer.set("data-top", str(offset))
-    ET.SubElement(layer, SVG + "path", id="land", fill="#dce3ea", d="".join(land))
+    ET.SubElement(layer, SVG + "path", id="land", fill="#cde7c2", d="".join(land))
     ET.SubElement(layer, SVG + "path", {
-        "id": "borders", "fill": "none", "stroke": "#ffffff", "stroke-opacity": "0.86",
+        "id": "borders", "fill": "none", "stroke": "#71837c", "stroke-opacity": "0.85",
         "stroke-width": "0.8", "vector-effect": "non-scaling-stroke", "d": "".join(borders),
     })
     root.insert(list(root).index(root.find(SVG + "circle")), layer)
+    root.find(SVG + f"rect[@height='{scale.height}']").set("fill", "#96d9eb")
     return china
 
 
-def render(totals, output, flag_countries, historical_weights, *, prior, today):
+def render(totals, output, flag_countries, historical_weights):
     scale = RenderScale(slug="world", width=1440, height=720, land_resolution="10m",
                         simplify_tolerance=0.0125)
     theme = ThemeConfig(background_color="#ffffff", land_fill="#d8dfe6",
@@ -217,7 +204,6 @@ def render(totals, output, flag_countries, historical_weights, *, prior, today):
     country_names.update({"US": "USA", "GB": "UK", "HK": "China", "MO": "China", "TW": "China"})
     aliases = {("US", "New York"): "New York City", ("DE", "München"): "Munich"}
     points, countries = {}, set(flag_countries)
-    seen, earlier = set(), set()
     # Fixed display weights are never written back to the GA4 archive.
     display = Counter(totals)
     for key, weight in (historical_weights or {}).items():
@@ -236,10 +222,6 @@ def render(totals, output, flag_countries, historical_weights, *, prior, today):
             continue
         location = Location(city=city, country=code)
         name = (code, _normalize(city))
-        if key in totals:
-            seen.add(name)
-        if key in prior:
-            earlier.add(name)
         points[name] = (location, count + points.get(name, (None, 0))[1])
     if not points:
         return False
@@ -270,32 +252,27 @@ def render(totals, output, flag_countries, historical_weights, *, prior, today):
     # Replace the upstream event-count banner with geographic coverage only.
     root.remove(root.find(SVG + "text"))
     root.remove(root.find(SVG + "rect[@rx]"))
-    new_cities = len(seen - earlier)
-    metrics = [(len(points), "Mapped cities"),
-               (len(countries), "Countries / regions"),
-               (new_cities, "New cities this month")]
-    draw_summary(root, offset, metrics, today, bool(historical_weights))
+    draw_summary(root, offset, len(points), len(countries))
     doc.write(output / "world.svg", encoding="utf-8", xml_declaration=True)
     svg.unlink()
     return True
 
 
-def draw_summary(root, offset, metrics, today, estimates):
-    """Keep a readable static SVG fallback as well as machine-readable map statistics."""
-    height = 938
+def draw_summary(root, offset, cities, regions):
+    """Include the same two counts in the static fallback and interactive map."""
+    metrics = [(cities, "Mapped cities"), (regions, "Countries / regions")]
+    height = 870
     root.attrib.update(viewBox=f"0 {offset - 150} 1440 {height}", width="1440", height=str(height))
     root.insert(0, ET.Element(SVG + "rect", x="0", y=str(offset - 150), width="1440",
                               height="150", fill="#fff"))
-    stamp = f"Last updated: {today:%b} {today.day}, {today.year}"
     ET.SubElement(root, SVG + "title").text = ", ".join(
         f"{value:,} {label}" for value, label in metrics)
     bar = ET.SubElement(root, SVG + "g", id="statistics")
-    bar.set("data-updated", today.isoformat())
     bar.set("font-family", "Arial, sans-serif")
     for i, (value, label) in enumerate(metrics):
-        x = 240 + 480 * i
+        x = 470 + 500 * i
         if i:
-            ET.SubElement(bar, SVG + "line", x1=str(x-240), x2=str(x-240),
+            ET.SubElement(bar, SVG + "line", x1="720", x2="720",
                           y1=str(offset-123), y2=str(offset-43), stroke="#d8e1e9",
                           **{"stroke-width": "2"})
         for kind, y, size, weight, color, text in (
@@ -306,14 +283,6 @@ def draw_summary(root, offset, metrics, today, estimates):
                 "class": kind, "x": str(x), "y": str(y), "font-size": str(size),
                 "font-weight": weight, "text-anchor": "middle", "fill": color,
             }).text = text
-    if estimates:
-        ET.SubElement(bar, SVG + "text", {
-            "class": "note", "x": "0", "y": str(offset + 765), "font-size": "24", "fill": "#566a7a",
-        }).text = "Some past visits are shown at representative cities."
-    ET.SubElement(bar, SVG + "text", {
-        "class": "updated", "x": "1440", "y": str(offset + 765),
-        "text-anchor": "end", "font-size": "24", "fill": "#566a7a",
-    }).text = stamp
 
 
 def main(output):
@@ -324,16 +293,15 @@ def main(output):
         raise RuntimeError("Missing archive. Recover cities.json from branch history.")
     client = BetaAnalyticsDataClient(credentials=Credentials(os.environ["GA_TOKEN"]))
     today = datetime.now(SHANGHAI).date()
-    state, prior = update(settings, previous, today,
-                          lambda start, end: report(client, settings, start, end))
+    state = update(settings, previous, today,
+                   lambda start, end: report(client, settings, start, end))
     if not state["totals"]:
         print("No reported page views yet. The existing footer remains visible.")
         return
     flags = flag_coverage(settings["flag_counter"], (previous or {}).get("flag_counter", {}))
     state["flag_counter"] = flags
     rendered = render(state["totals"], output, flags["countries"],
-                      settings["flag_counter"].get("historical_city_weights"),
-                      prior=prior, today=today)
+                      settings["flag_counter"].get("historical_city_weights"))
     if not rendered and (output / "world.svg").exists():
         raise RuntimeError("No mapped cities. Keeping the previous map.")
     path.write_text(json.dumps(state, sort_keys=True, ensure_ascii=False, indent=2) + "\n",

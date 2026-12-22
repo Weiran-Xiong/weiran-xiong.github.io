@@ -4,17 +4,14 @@
   <div class="map-surface">
     <div class="map-stats" hidden></div>
     <a class="map-static" href="{{ map_url }}" target="_blank" rel="noopener" aria-label="Open full visitor map" style="display:block;">
-      <img src="{{ map_url }}" alt="Visitor map with city, country or region and monthly statistics"
+      <img src="{{ map_url }}" alt="Visitor map showing mapped cities and countries or regions"
            style="display:block; width:100%; height:auto;" referrerpolicy="no-referrer"
-           onload="this.parentNode.href=this.src; this.closest('#visitor-map').hidden=false;"
+           onload="this.parentNode.href=this.src; setTimeout(function(){document.getElementById('visitor-map').hidden=false},2500);"
            onerror="this.onerror=null; this.src='https://cdn.jsdelivr.net/gh/{{ site.repository }}@visitor-map/world.svg';">
     </a>
     <div class="map-frame">
       <div class="map-window" hidden role="group" aria-label="Visitor map">
-        <svg class="map-geo" aria-hidden="true" preserveAspectRatio="none">
-          <path fill="#dce3ea"></path>
-          <path fill="none" stroke="#fff" stroke-opacity=".86" stroke-width=".8" vector-effect="non-scaling-stroke"></path>
-        </svg>
+        <canvas class="map-geo" aria-hidden="true" data-root="{{ site.baseurl }}/assets/visitor-map/"></canvas>
         <div class="map-hint" aria-hidden="true" hidden></div>
       </div>
       <div class="map-controls" hidden role="group" aria-label="Map controls">
@@ -27,12 +24,9 @@
         </button>
       </div>
     </div>
-    <div class="map-meta" hidden>
-      <span class="map-note"></span>
-      <time></time>
-    </div>
   </div>
-  <small class="map-credits">
+  <small class="map-credits">Google Analytics ·
+    <a href="https://github.com/michaelsaxon/analytics2map" rel="noopener">analytics2map</a> ·
     <a href="https://www.geonames.org/" rel="noopener">GeoNames</a>
   </small>
 </div>

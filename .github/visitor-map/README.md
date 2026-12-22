@@ -17,15 +17,22 @@
 
 ## 指标与备份
 
-- 使用 [GA4 的 screenPageViews](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) 按网站主机名、国家或地区代码、城市汇总。重复浏览计入 PV。主页地图展示城市数、国家或地区数和本月新增城市数，Flag Counter 保留总浏览量。原有 Flag Counter 的历史数据独立保留，不合并计数。GA4 可用性、拦截器与报表延迟可能让两者不同。
+- 使用 [GA4 的 screenPageViews](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) 按网站主机名、国家或地区代码、城市汇总。重复浏览计入 PV。主页地图展示城市数和国家或地区数，Flag Counter 保留总浏览量。原有 Flag Counter 的历史数据独立保留，不合并计数。GA4 可用性、拦截器与报表延迟可能让两者不同。
 - 地图上的 Countries / regions 统计 GA4 和 [Flag Counter 国家或地区汇总](https://s01.flagcounter.com/countries/cRvL/) 中出现过的国家或地区，按两位代码去重。每次运行读取一次汇总页，页面改版或暂时不可用时沿用已有记录。若 GA4 有额外地区，或两端更新时间不同，总数可能与上方展示的旗帜数不同。
 - `settings.json` 中的 `flag_counter.countries` 保存 2026 年 12 月 22 日核实的首批 8 个代码。后续代码保存在 `cities.json` 的 `flag_counter` 字段中。新增的旗帜只补充国家或地区数，不自动推测城市。
 - `flag_counter.historical_city_weights` 保存同日选定的代表城市及固定绘图权重。七个当时缺少城市记录的地区按 Flag Counter 访客数分配（JP 9、US 5、DE 4、HK 2、JO 1、GB 1、SG 1）。中国的广州、上海沿用 GA4 数据，另选北京、成都、武汉、长春、深圳、南充各给 1 份示意权重，未将 CN 的 14 位访客再次计入。代表城市仅作示意，无法据此推断访客所在的城市或学校。
 - Mapped cities 统计图中不同的城市，包括代表城市。绘图时按国家或地区代码与城市名合并，圆点权重为 GA4 累计浏览量加上一次固定的历史权重。两种计数口径不同，圆点大小仅表示相对权重。反复运行不会重复累加。`cities.json` 的 `totals` 和 `archived` 仅保留 GA4 汇总。
-- New cities this month 只看 GA4 中可以定位、且在北京时间本月首次出现的城市。排除未知城市，同一城市的别名先合并。历史代表点本身不算新增，首次收到该城市的 GA4 记录时计入一次。每月重算，不清空累计数。Last updated 显示地图生成时的北京时间日期，GA4 可能仍在处理最近的访问。
 - 悬停、点按或键盘聚焦圆点时，标签显示英文城市名和国家名。香港、澳门和台湾城市的国家名使用 `China`，例如 `Hong Kong, China`、`Taipei, China`。来源代码为 IN 的点按同一底图的中国范围核对。美国和英国分别用 `USA`、`UK`，新加坡显示为 `Singapore`。显示名称不改变原有国家或地区统计。
 - 每个圆心固定在 GeoNames 城市坐标，半径按固定的对数曲线缓慢增长，其他城市的访问量不影响它。点击密集点可放大查看，放大后可拖动地图，点击复位按钮返回全图。GA4 城市缺失或匹配失败时，仅将该地区纳入国家或地区数。相同国家或地区的同名城市可能合并，位置仅供参考。
 - 仓库公开城市汇总、归档截止日期和地图，分支提交之间的差异可能反映各城市每日增量。代码不请求用户标识、访客 IP 或单次访问时间。GA4 自身的采集设置由站主管理。
-- 归档不按年清空。当月汇总每天重新获取，月初前四天保留最近四个自然日的延迟修订窗口。已归档的月份不再重新查询。升级当月保留原有归档进度，次月自动过渡。首次查询从 2026 年 12 月开始，实际数据从 GA4 开始采集时起算。请勿在有数据后随意更换 `start_date`、`property_id` 或 `hostname`。
+- 归档不按年清空。每次补齐历史缺口，并重新查询最近四个自然日以计入延迟上报。之后发生的更早数据修订不会自动反映。首次查询从 2026 年 12 月开始，实际数据从 GA4 开始采集时起算。请勿在有数据后随意更换 `start_date`、`property_id` 或 `hostname`。
 - 建议定期备份 [cities.json](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/cities.json) 和 [地图](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/world.svg)。如误修改，用历史提交恢复分支中的这两个文件。若仓库长期无活动，[GitHub 可能暂停定时任务](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)，可在 Actions 重新启用并手动补跑。
 - 绘图使用 [analytics2map](https://github.com/michaelsaxon/analytics2map)，底图采用 [Natural Earth](https://www.naturalearthdata.com/) 的 1:1000 万陆地和[中国视角国家面](https://www.naturalearthdata.com/blog/admin-0-countries-point-of-views/)的公共边界（`admin_0_countries_chn`），同属中国的面之间不画国界，城市坐标来自 [GeoNames](https://www.geonames.org/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。
+
+## 交互底图与数据来源
+
+- Flag Counter 和地图共用同一宽度，内容最大宽度为 1000 像素。地图始终按 2∶1 的等距圆柱投影绘制，城市、河流、边界和地形使用同一经纬度变换。缩放只改变视图。两项统计取自地图 SVG 内的前两个指标，旧版三项统计文件也可以直接读取。
+- 双击空白处或点加号放大，放大后可拖动和滚轮缩放。点击标记可放大其周边，点复位按钮或按 Esc 返回全图。不同屏幕会按可用空间调整英文标注。实线为国界，虚线为一级行政区边界，省州及城市地名随比例尺逐步显示。底图的普通地名只用于定位，不代表有访客。
+- `assets/visitor-map/` 中的静态文件随主页发布。首屏使用 `world.json`、`ocean.webp` 和 `relief.webp`。放大后按需加载 `regions.json` 和当前区域的 `terrain-列-行.webp`。无需第三方地图密钥。访客图每次更新只需原有的 GitHub Actions 任务，静态地理资料无需每日生成。无法加载交互层时保留简版 SVG。
+- 国家名及国界采用 [Natural Earth China POV](https://www.naturalearthdata.com/blog/admin-0-countries-point-of-views/)。一级行政区及主要城市取自 [Natural Earth 1∶1000 万文化地理数据](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/)，一级行政区根据中国视角字段和中国轮廓过滤。河湖取自 [Natural Earth 自然地理数据](https://www.naturalearthdata.com/downloads/10m-physical-vectors/)。各层在简化后保留经纬度，供区域概览。
+- 地形由 [GMT Earth Relief](https://www.generic-mapping-tools.org/remote-datasets/earth-relief.html) 的 2 角分高程网格计算阴影和水深，原始数据为 SRTM15+ V2.7（[Tozer 等，2019](https://doi.org/10.1029/2019EA000658)）。陆地配色参考 [Kottek 等，2006](https://doi.org/10.1127/0941-2948/2006/0130) 的 [Köppen-Geiger 气候分区网格](https://koeppen-geiger.vu-wien.ac.at/present.htm)，用于表示大尺度地理差异。此图仅供浏览，具体地名和边界以当地正式资料为准。

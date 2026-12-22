@@ -110,7 +110,7 @@ h1:before, .anchor:before {
 
 .visitor-stats {
   box-sizing: border-box;
-  max-width: 740px;
+  max-width: 1024px;
   padding: 0 12px 20px;
   margin: 0 auto;
   text-align: center;
@@ -131,9 +131,11 @@ h1:before, .anchor:before {
 
 #visitor-map .map-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  padding: 4px 0 18px;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 4px 0 20px;
 }
 
 #visitor-map .map-stats > div {
@@ -161,25 +163,9 @@ h1:before, .anchor:before {
   text-wrap: balance;
 }
 
-#visitor-map .map-meta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 10px;
-  flex-wrap: wrap;
-  text-align: left;
-  margin: 11px 0 4px;
-  font: 12px/1.45 Arial, sans-serif;
-  color: #5d7081;
-}
-
-#visitor-map .map-meta time {
-  margin-left: auto;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 #visitor-map .map-credits {
+  display: block;
+  margin-top: 10px;
   font: 12px/1.45 Arial, sans-serif;
   color: #65717d;
 }
@@ -193,6 +179,7 @@ h1:before, .anchor:before {
   position: relative;
   width: 100%;
   aspect-ratio: 2 / 1;
+  border-radius: 8px;
   overflow: hidden;
   touch-action: pan-y pinch-zoom;
   user-select: none;
@@ -219,7 +206,7 @@ h1:before, .anchor:before {
   display: block;
   width: 100%;
   height: 100%;
-  background: white;
+  background: #92d8ea;
   pointer-events: none;
 }
 
@@ -241,8 +228,8 @@ h1:before, .anchor:before {
   justify-content: center;
   margin: 0;
   padding: 0;
-  width: 31px;
-  height: 30px;
+  width: 33px;
+  height: 33px;
   color: #184877;
   background: transparent;
   border: 0;
@@ -283,13 +270,8 @@ h1:before, .anchor:before {
   }
 
   #visitor-map .map-controls button {
-    width: 30px;
-    height: 30px;
-  }
-
-  #visitor-map .map-meta {
-    margin-top: 8px;
-    font-size: 11px;
+    width: 34px;
+    height: 34px;
   }
 }
 
@@ -314,8 +296,8 @@ h1:before, .anchor:before {
   width: var(--diameter);
   height: var(--diameter);
   border-radius: 50%;
-  background: #22588e;
-  box-shadow: 0 0 0 .5px #fff;
+  background: #114f91;
+  box-shadow: 0 0 0 1px #fff, 0 1px 3px rgba(14, 54, 99, .45);
 }
 
 #visitor-map .map-city.is-active::before {

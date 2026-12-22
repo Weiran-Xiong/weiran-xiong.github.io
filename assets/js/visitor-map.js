@@ -1,4 +1,244 @@
 (() => {
+  // Cartographic layers are independent of the visitor archive. All data is local
+  // to the Pages site. The two projections share an equirectangular 2:1 canvas.
+  function visitorAtlas(canvas, paths, world, top, cities, assetRoot) {
+    const ctx = canvas.getContext('2d', {alpha: false});
+    if (!ctx) throw new Error('Canvas unavailable');
+    const land = new Path2D(paths[0]);
+    const borders = new Path2D(paths[1]);
+    const assets = new Map();
+    const base = {rivers: [], lakes: [], countries: []};
+    const extra = {rivers: [], lakes: [], lines: [], labels: [], places: []};
+    const oceanNames = [
+      [-146, 5, 'North Pacific Ocean', 1], [-39, 32, 'North Atlantic Ocean', 1],
+      [-17, -28, 'South Atlantic Ocean', 1], [78, -26, 'Indian Ocean', 1],
+      [-120, -32, 'South Pacific Ocean', 1], [30, 82, 'Arctic Ocean', 1],
+      [161, 21, 'Pacific Ocean', 2], [57, 14, 'Arabian Sea', 3],
+      [114.8, 14, 'South China Sea', 5], [125.5, 28, 'East China Sea', 6],
+      [87, 13, 'Bay of Bengal', 4], [-88, 24.3, 'Gulf of Mexico', 4],
+      [17.8, 34.8, 'Mediterranean Sea', 4], [-74.3, 15, 'Caribbean Sea', 4],
+      [34, 43, 'Black Sea', 6], [122.7, 34.9, 'Yellow Sea', 9],
+      [134, 40.8, 'Sea of Japan', 8], [-85, 59, 'Hudson Bay', 3],
+    ];
+    let scene, frame, requestedDetail = false;
+
+    function refresh() {
+      if (!frame && scene) frame = requestAnimationFrame(paint);
+    }
+
+    function texture(name) {
+      if (!assets.has(name)) {
+        const image = new Image();
+        assets.set(name, image);
+        image.onload = refresh;
+        image.src = assetRoot + name + '.webp';
+      }
+      const image = assets.get(name);
+      return image.naturalWidth ? image : null;
+    }
+
+    // Store bounding boxes once to skip offscreen segments while dragging.
+    function line(coords, start) {
+      let west = 180, east = -180, south = 90, north = -90;
+      for (let i = start; i < coords.length; i += 2) {
+        west = Math.min(west, coords[i]);
+        east = Math.max(east, coords[i]);
+        south = Math.min(south, coords[i+1]);
+        north = Math.max(north, coords[i+1]);
+      }
+      return {west, east, south, north, coords, start, level: start ? coords[0] : 1};
+    }
+
+    async function layer(name, target) {
+      try {
+        const response = await fetch(assetRoot + name + '.json');
+        if (!response.ok) throw new Error('Map layer unavailable');
+        const data = await response.json();
+        for (const key of ['lakes', 'rivers', 'lines']) {
+          if (data[key]) data[key] = data[key].map(item => line(item, key === 'lines' ? 0 : 1));
+        }
+        Object.assign(target, data);
+        refresh();
+      } catch (error) {
+        // Continue to show the other layers and live cities independently.
+        console.warn('Could not load ' + name + ' map layer', error);
+      }
+    }
+
+    layer('world', base);
+
+    function paint() {
+      frame = 0;
+      const {left, north, zoom} = scene;
+      const width = canvas.clientWidth;
+      if (!width) return;
+      const height = width / 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const resolution = Math.round(width * dpr);
+      if (canvas.width !== resolution || canvas.height !== Math.round(resolution / 2)) {
+        canvas.width = resolution;
+        canvas.height = Math.round(resolution / 2);
+      }
+      const unit = width * zoom / world;
+      const dx = -left * unit, dy = (top - north) * unit;
+      const span = width * zoom, deg = span / 360;
+      const west = -180 - dx / deg, east = west + 360 / zoom;
+      const latTop = 90 + dy / deg, south = latTop - 180 / zoom;
+      const scale = span / 1000;
+      const density = Math.max(1, scale);
+      const compact = width < 600;
+      const screen = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const projected = () => ctx.setTransform(dpr * unit / 100, 0, 0, dpr * unit / 100,
+                                               dx * dpr, (dy - top * unit) * dpr);
+      const geographic = () => ctx.setTransform(deg * dpr, 0, 0, -deg * dpr,
+                                                -west * deg * dpr, latTop * deg * dpr);
+      if (density > 2 && !requestedDetail) {
+        requestedDetail = true;
+        layer('regions', extra);
+      }
+      screen();
+      ctx.fillStyle = '#92d8ea';
+      ctx.fillRect(0, 0, width, height);
+      const sea = texture('ocean');
+      if (sea) ctx.drawImage(sea, dx, dy, span, span / 2);
+
+      ctx.save();
+      projected();
+      ctx.clip(land, 'evenodd');
+      screen();
+      ctx.fillStyle = '#cde7c2';
+      ctx.fillRect(0, 0, width, height);
+      const relief = texture('relief');
+      if (relief) ctx.drawImage(relief, dx, dy, span, span / 2);
+      // Load just the intersecting higher-resolution elevation grids on demand.
+      if (scale > 2.3) {
+        const size = span / 6;
+        for (let y = 0; y < 3; y++) {
+          for (let x = 0; x < 6; x++) {
+            const x0 = dx + x * size, y0 = dy + y * size;
+            if (x0 >= width || y0 >= height || x0 + size <= 0 || y0 + size <= 0) continue;
+            const tile = texture('terrain-' + x + '-' + y);
+            if (tile) ctx.drawImage(tile, x0, y0, size + .25, size + .25);
+          }
+        }
+      }
+      ctx.restore();
+
+      function trace(segments, closed) {
+        for (const b of segments) {
+          if (b.level > density || b.east < west || b.west > east || b.south > latTop || b.north < south) continue;
+          const a = b.coords;
+          ctx.moveTo(a[b.start], a[b.start+1]);
+          for (let i = b.start + 2; i < a.length; i += 2) ctx.lineTo(a[i], a[i+1]);
+          if (closed) ctx.closePath();
+        }
+      }
+
+      geographic();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      trace(base.rivers, false);
+      trace(extra.rivers, false);
+      ctx.lineWidth = Math.min(1.45, .48 + scale * .063) / deg;
+      ctx.strokeStyle = '#6bbbdac7';
+      ctx.stroke();
+      ctx.beginPath();
+      trace(base.lakes, true);
+      trace(extra.lakes, true);
+      ctx.fillStyle = '#91d6e9';
+      ctx.fill();
+      if (scale >= 2.6) {
+        ctx.beginPath();
+        trace(extra.lines, false);
+        ctx.lineWidth = (scale < 5 ? .6 : .95) / deg;
+        ctx.setLineDash([3.2 / deg, 2.25 / deg]);
+        ctx.strokeStyle = scale < 4 ? '#66797383' : '#687971cc';
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      projected();
+      ctx.lineWidth = (scale > 2 ? .7 : .38) * 100 / unit;
+      ctx.strokeStyle = '#469fa57d';
+      ctx.stroke(land);
+      ctx.lineWidth = (scale > 2 ? 1.35 : .78) * 100 / unit;
+      ctx.strokeStyle = scale > 2 ? '#74847d' : '#80908bc9';
+      ctx.stroke(borders);
+
+      // Labels are sized in screen pixels. Give markers and controls priority.
+      screen();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const occupied = [[0, height - 44, 114, height]];
+      for (const c of cities) {
+        const x = dx + c.x * unit, y = dy + (c.y - top) * unit;
+        if (x < 0 || y < 0 || x > width || y > height) continue;
+        const pad = zoom === 1 ? (compact ? 4 : 5) : 7;
+        occupied.push([x - pad, y - pad, x + pad, y + pad]);
+      }
+      const placed = new Set();
+      function label(lon, lat, name, kind, fontSize) {
+        const anchor = (lon - west) * deg, y = (latTop - lat) * deg;
+        if (anchor < 0 || anchor > width || y < 0 || y > height) return;
+        const country = kind === 'country', water = kind === 'ocean', place = kind === 'place';
+        ctx.font = (water ? 'italic ' : '') + (country ? '600 ' : '400 ') + fontSize + 'px Arial, sans-serif';
+        const half = ctx.measureText(name).width / 2 + (compact ? 1.5 : 3);
+        const h = fontSize * .59 + .6;
+        const key = name.toLowerCase();
+        if (!water && placed.has(key)) return;
+        const shifts = water ? [[0, 0]] : place ? [[0, -15], [0, 15], [0, 0]] :
+          [[0, 0], [0, -h-6], [0, h+6]];
+        if (compact && country) shifts.push([-10, 0], [9, 0], [-10, -5], [8, -6], [-12, 6]);
+        for (const [offsetX, offsetY] of shifts) {
+          const x = anchor + offsetX, yy = y + offsetY;
+          if (x < half || x + half > width || yy < h || yy + h > height) continue;
+          if (occupied.some(([l,t,r,b]) => x + half > l && x - half < r && yy + h > t && yy - h < b)) continue;
+          const margin = place ? 6 : 2;
+          occupied.push([x - half - margin, yy - h - 1, x + half + margin, yy + h + 1]);
+          placed.add(key);
+          ctx.strokeStyle = water ? '#d0f4f890' : '#fffffff2';
+          ctx.lineWidth = water ? 1.5 : 3;
+          ctx.strokeText(name, x, yy);
+          ctx.fillStyle = water ? '#276c89' : country ? '#233c42' : place ? '#3d5065' : '#405b53';
+          ctx.fillText(name, x, yy);
+          return;
+        }
+      }
+      const size = scale < .34 ? 9 : compact ? 10 : 12;
+      for (let i = 0; i < base.countries.length; i++) {
+        const [lon, lat, name, rank] = base.countries[i];
+        if (i >= 7 && scale < rank * .91) continue;
+        const title = scale < .7 && name === 'United States' ? 'USA' : name;
+        label(lon, lat, title, 'country', size + (scale >= 2 ? 2 : 0));
+      }
+      if (scale >= .65) {
+        for (const [lon, lat, name, rank] of oceanNames) {
+          if (rank <= density) label(lon, lat, name, 'ocean',size);
+        }
+      }
+      if (scale >= 4) {
+        for (const [lon, lat, name, rank] of extra.labels) {
+          if (rank > scale * 1.18) break;
+          if (lon >= west && lon <= east && lat >= south && lat <= latTop)
+            label(lon, lat, name, 'province',size + (scale > 9 ? 1 : 0));
+        }
+      }
+      if (scale >= 7) {
+        for (const [lon, lat, name, rank] of extra.places) {
+          if (rank > scale) break;
+          if (lon >= west && lon <= east && lat >= south && lat <= latTop)
+            label(lon, lat, name, 'place',size - (compact ? 0 : 1));
+        }
+      }
+    }
+
+    return (left, north, zoom) => {
+      scene = {left, north, zoom};
+      refresh();
+    };
+  }
+
   const surface = document.querySelector('#visitor-map .map-surface');
   if (!surface) return;
   const image = surface.querySelector('img');
@@ -18,7 +258,6 @@
     // The generated background uses hundredths of a map unit. Copy geometry only.
     const paths = ['land', 'borders'].map(id => doc.getElementById(id)?.getAttribute('d'));
     if (paths.some(d => !d || !/^[Mlz0-9 .-]+$/.test(d))) return;
-    geo.querySelectorAll('path').forEach((path, i) => path.setAttribute('d', paths[i]));
 
     const world = box.width;
     const top = Number(doc.getElementById('geography')?.getAttribute('data-top'));
@@ -42,14 +281,15 @@
     }
     if (!cities.length) return;
 
-    // The SVG remains the fallback if the scheduled export is old or unavailable.
+    // During deployment the previous export can still contain a third metric.
     const stats = doc.getElementById('statistics');
     if (!stats) return;
     const labels = stats.querySelectorAll('.caption');
     const values = stats.querySelectorAll('.value');
-    if (labels.length !== 3 || values.length !== labels.length) return;
+    if (labels.length < 2 || values.length !== labels.length) return;
+    const paint = visitorAtlas(geo, paths, world, top, cities, geo.dataset.root);
     const bar = surface.querySelector('.map-stats');
-    labels.forEach((label, i) => {
+    Array.from(labels).slice(0, 2).forEach((label, i) => {
       const item = document.createElement('div');
       const number = document.createElement('strong');
       const caption = document.createElement('span');
@@ -58,12 +298,9 @@
       item.append(number, caption);
       bar.appendChild(item);
     });
-    const meta = surface.querySelector('.map-meta');
-    meta.querySelector('.map-note').textContent = stats.querySelector('.note')?.textContent || '';
-    meta.querySelector('time').dateTime = stats.getAttribute('data-updated');
-    meta.querySelector('time').textContent = stats.querySelector('.updated').textContent;
     surface.querySelector('.map-static').hidden = true;
-    bar.hidden = meta.hidden = viewport.hidden = controls.hidden = false;
+    bar.hidden = viewport.hidden = controls.hidden = false;
+    surface.closest('#visitor-map').hidden = false;
     const limit = 128;
     const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
     let zoom = 1, left = 0, north = top, active, drag;
@@ -119,8 +356,8 @@
       const w = world / zoom;
       left = clamp(left, 0, world - w);
       north = clamp(north, top, top + (world - w) / 2);
-      geo.setAttribute('viewBox', [left, north, w, w / 2].map(n => n * 100).join(' '));
-      const size = clamp(viewport.clientWidth / 716, .8, 1) * (zoom === 1 ? 1 : 1.6);
+      paint(left, north, zoom);
+      const size = clamp(viewport.clientWidth / 580, .95, 1.32) * (zoom === 1 ? 1.18 : 1.6);
       for (const {button, x, y, r} of cities) {
         button.hidden = x < left || x > left + w || y < north || y > north + w / 2;
         if (button.hidden) continue;
@@ -145,7 +382,7 @@
       const group = nearby(city);
       if (group.length === 1 && zoom > 1) return show(city);
       // Resolve dense groups in screen pixels without changing the geographic centers.
-      let level = 5;
+      let level = Math.max(5, 4700 / viewport.clientWidth);
       for (const a of group) {
         for (const b of group) {
           if (a !== b) level = Math.max(level, 26 * world / (distance(a, b) * viewport.clientWidth));
@@ -190,6 +427,16 @@
              (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
     }, {passive: false});
 
+    let pickedCity = false;
+    viewport.addEventListener('dblclick', event => {
+      // A tap on a marker already zooms. Do not zoom a second time when
+      // the browser recognizes that tap as part of a double click.
+      if (pickedCity || nearest(event)) return;
+      const rect = viewport.getBoundingClientRect();
+      zoomAt(zoom * 2, (event.clientX - rect.left) / rect.width,
+             (event.clientY - rect.top) / rect.height);
+    });
+
     viewport.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0) return;
       drag = {id: event.pointerId, x: event.clientX, y: event.clientY, left, north};
@@ -214,6 +461,7 @@
     viewport.addEventListener('pointerup', event => {
       if (drag?.id !== event.pointerId) return;
       const city = !drag.moved && nearest(event);
+      pickedCity = Boolean(city);
       if (city) inspect(city);
       else hide();
     });
@@ -242,8 +490,10 @@
 
   const start = () => enhance().catch(() => {
     surface.querySelector('.map-static').hidden = false;
-    surface.querySelector('.map-stats').hidden = surface.querySelector('.map-meta').hidden = true;
+    surface.querySelector('.map-stats').hidden = true;
     viewport.hidden = controls.hidden = true;
+  }).finally(() => {
+    surface.closest('#visitor-map').hidden = false;
   });
   if (image.complete && image.naturalWidth) start();
   else image.addEventListener('load', start, {once: true});
