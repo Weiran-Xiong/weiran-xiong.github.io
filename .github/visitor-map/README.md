@@ -50,7 +50,7 @@ The public archive contains aggregates. Comparing revisions may reveal daily cha
 
 ## Interactive map
 
-Flag Counter and the map share an 860 px maximum width. The interactive map uses a 2∶1 viewport and a [Miller cylindrical projection](https://proj.org/en/stable/operations/projections/mill.html) from 84° N to approximately 58° S at the default zoom. The client projects terrain, water, boundaries, labels and markers together. The static SVG uses an equirectangular projection. The client reads the first two summary values from both current and older three-metric exports.
+Flag Counter and the map share an 800 px maximum width. The interactive map uses a 2∶1 viewport and a [Miller cylindrical projection](https://proj.org/en/stable/operations/projections/mill.html) from 84° N to approximately 58° S at the default zoom. The client projects terrain, water, boundaries, labels and markers together. The static SVG uses an equirectangular projection. The client reads the first two summary values from both current and older three-metric exports.
 
 - Hover over, tap or focus a marker to see its city and country. Select a group of nearby markers to zoom in. Marker centers stay at their GeoNames coordinates.
 - Double-click the map background or use **+** to zoom in. Drag or scroll when zoomed in. Select **Reset view** or press **Esc** to return to the overview.
