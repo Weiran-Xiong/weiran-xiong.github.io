@@ -23,6 +23,7 @@ def render(snapshot):
             raise ValueError("Expected a two-letter country code")
         _count(count)
 
+    heading = "All-time visitors" if snapshot.get("generations") else "Visitors"
     columns = 8
     rows = (len(countries) + columns - 1) // columns
     height = 68 + 28 * rows
@@ -32,7 +33,7 @@ def render(snapshot):
         f'<title>Archived {stamp} — {visitors} visitors, {pageviews} pageviews</title>',
         f'<rect x=".5" y=".5" width="959" height="{height - 1}" rx="4" '
         'fill="white" stroke="#c8c8c8"/>',
-        f'<text x="12" y="25" font-size="21" font-weight="bold">Visitors: {visitors}</text>',
+        f'<text x="12" y="25" font-size="21" font-weight="bold">{heading}: {visitors}</text>',
         f'<text x="948" y="24" font-size="15" text-anchor="end" fill="#516579">'
         f'Archived {stamp}</text>',
     ]

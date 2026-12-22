@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
 from analytics2map.config import RendererConfig, ThemeConfig
@@ -15,7 +16,6 @@ from analytics2map.geo_lookup import _normalize
 from analytics2map.renderer.map_renderer import MapRenderer, project_point
 from analytics2map.schemas import Location, RenderScale
 from cartopy.io import shapereader
-from geonamescache import GeonamesCache
 from shapely.geometry import Point
 from shapely.ops import linemerge
 from google.analytics.data_v1beta import (
@@ -23,6 +23,8 @@ from google.analytics.data_v1beta import (
     Metric, OrderBy, RunReportRequest,
 )
 from google.oauth2.credentials import Credentials
+
+from map_history import coverage, load_state, publish
 
 SETTINGS = Path(__file__).with_name("settings.json")
 SVG = "{http://www.w3.org/2000/svg}"
@@ -54,6 +56,8 @@ def report(client, settings, start, end):
     )
     while True:
         response = client.run_report(request=request)
+        if response.metadata.subject_to_thresholding:
+            print("::warning::GA4 may omit locations below its reporting threshold.")
         if response.metadata.data_loss_from_other_row or response.metadata.sampling_metadatas:
             raise RuntimeError("Incomplete GA4 report. Keeping the previous archive.")
         for row in response.rows:
@@ -88,29 +92,15 @@ def update(settings, previous, today, fetch):
     if cursor <= cutoff:
         archive.update(fetch(cursor, cutoff))
     current = archive + fetch(cutoff + DAY, today)
+    # Keep the reporting window replaceable. Never add a previous display total
+    # to a new report, even if a city disappears during GA4 reprocessing.
+    displayed = Counter(previous.get("display_totals", previous["totals"])) | current
     if sum(current.values()) < sum(previous["totals"].values()):
         raise ValueError("Cumulative views decreased. Inspect GA4 before replacing the map.")
+    if Counter(previous["totals"]) - current:
+        print("::warning::GA4 revised city counts. Retaining historical marker sizes.")
     return dict(source=source, through=cutoff.isoformat(), archived=dict(archive),
-                totals=dict(current))
-
-
-def flag_coverage(counter, previous, output):
-    """Accumulate country codes separately from GA4 page views and city markers."""
-    counter_id = counter["id"]
-    codes = set(counter["countries"])
-    if previous.get("id") == counter_id:
-        codes.update(previous["countries"])
-
-    snapshot = output / "flag-counter.json"
-    if snapshot.exists():
-        try:
-            saved = json.loads(snapshot.read_text(encoding="utf-8"))
-            if saved["id"] == counter_id and isinstance(saved["countries"], dict):
-                codes.update(saved["countries"])
-        except (OSError, ValueError, KeyError, TypeError):
-            print("::warning::Unreadable counter archive. Keeping saved countries.")
-    valid = codes.intersection(GeonamesCache().get_countries())
-    return {"id": counter_id, "countries": sorted(valid)}
+                totals=dict(current), display_totals=dict(displayed))
 
 
 def segment(points, closed=False):
@@ -275,25 +265,19 @@ def draw_summary(root, offset, cities, regions):
 
 def main(output):
     settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
-    path = output / "cities.json"
-    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-    if not previous and (output / "world.svg").exists():
-        raise RuntimeError("Missing archive. Recover cities.json from branch history.")
+    previous = load_state(settings, output)
     client = BetaAnalyticsDataClient(credentials=Credentials(os.environ["GA_TOKEN"]))
     today = datetime.now(SHANGHAI).date()
     state = update(settings, previous, today,
                    lambda start, end: report(client, settings, start, end))
-    if not state["totals"]:
-        print("No reported page views yet. The existing footer remains visible.")
-        return
-    flags = flag_coverage(settings["flag_counter"], (previous or {}).get("flag_counter", {}), output)
-    state["flag_counter"] = flags
-    rendered = render(state["totals"], output, flags["countries"],
-                      settings["flag_counter"].get("historical_city_weights"))
-    if not rendered and (output / "world.svg").exists():
-        raise RuntimeError("No mapped cities. Keeping the previous map.")
-    path.write_text(json.dumps(state, sort_keys=True, ensure_ascii=False, indent=2) + "\n",
-                    encoding="utf-8")
+    state["flag_counter"] = previous["flag_counter"]
+    flags = state["flag_counter"] = coverage(settings, state, output)
+    with TemporaryDirectory() as folder:
+        temp = Path(folder)
+        if not render(state["display_totals"], temp, flags["countries"],
+                      settings["flag_counter"].get("historical_city_weights")):
+            raise RuntimeError("No mapped cities. Keeping the previous map.")
+        publish(output, settings, state, (temp / "world.svg").read_bytes(), today)
 
 
 if __name__ == "__main__":

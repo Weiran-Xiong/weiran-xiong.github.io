@@ -91,6 +91,38 @@ class CounterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 archive(root, dict(BASE, as_of="2027-01-02"), BASE)
 
+    def test_three_generations_retries_and_rollback(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            archive(root, BASE, BASE)
+            second = dict(id="next", as_of="2027-01-01", visitors=2, pageviews=4,
+                          countries={"US": 1, "CA": 1})
+            third = dict(id="third", as_of="2027-01-01", visitors=1, pageviews=3,
+                         countries={"GB": 1})
+            for row in (second, second, third, third):
+                saved = archive(root, row, BASE, row["id"])
+            self.assertEqual(saved["countries"], {"US": 3, "GB": 2, "CA": 1})
+            self.assertEqual((saved["visitors"], saved["pageviews"]), (6, 12))
+            self.assertEqual(saved["generations"], [BASE, second, third])
+            saved = archive(root, dict(third, as_of="2027-01-02", pageviews=5), BASE, "third")
+            self.assertEqual(saved["pageviews"], 14)
+            with self.assertRaises(ValueError):
+                archive(root, dict(third, as_of="2027-01-03"), BASE, "third")
+            self.assertEqual(read_json(root / "flag-counter.json"), saved)
+            saved = archive(root, dict(second, as_of="2027-01-03"), BASE, "next")
+            self.assertEqual(saved["pageviews"], 14)
+            self.assertEqual(len(saved["generations"]), 3)
+
+    def test_damaged_history_stops_rollover(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            archive(root, BASE, BASE)
+            saved = archive(root, dict(BASE, id="second"), BASE, "second")
+            (root / "flag-counter.json").write_text('{"id":"second"}', encoding="utf-8")
+            with self.assertRaises((KeyError, ValueError)):
+                archive(root, dict(BASE, id="third"), BASE, "third")
+            self.assertEqual(read_json(root / "flag-counter" / "2026-12-31.json"), saved)
+
 
 if __name__ == "__main__":
     unittest.main()

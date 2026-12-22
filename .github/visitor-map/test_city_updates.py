@@ -1,0 +1,53 @@
+"""Check rolling totals without accessing a live Analytics property."""
+from collections import Counter
+from datetime import date, timedelta
+import unittest
+
+from google.analytics.data_v1beta import RunReportResponse
+
+from build import update, report
+
+SETTINGS = dict(start_date="2026-12-01", hostname="example.org", property_id="1234")
+TODAY = date(2027, 1, 1)
+
+
+class CityUpdateTests(unittest.TestCase):
+    def test_city_revision_and_recovery(self):
+        before = update(SETTINGS, None, TODAY, lambda a, b: Counter() if b < TODAY else
+                        Counter({"CN|Guangzhou": 15, "CN|Shanghai": 6}))
+        revised = update(SETTINGS, before, TODAY, lambda a, b: Counter({"CN|Guangzhou": 22}))
+        self.assertEqual(revised["display_totals"]["CN|Shanghai"], 6)
+        self.assertNotIn("CN|Shanghai", revised["totals"])
+        corrected = Counter({"CN|Guangzhou": 22, "CN|Shanghai": 7})
+        after = update(SETTINGS, revised, TODAY, lambda a, b: corrected)
+        self.assertEqual(after["display_totals"], corrected)
+        self.assertEqual(after["archived"], {})
+        with self.assertRaises(ValueError):
+            update(SETTINGS, after, TODAY, lambda a, b: Counter())
+
+    def test_missed_runs_and_year_boundary(self):
+        visits = {TODAY - timedelta(days=2): 8, TODAY: 3, TODAY + timedelta(days=50): 2}
+
+        def fetch(a, b):
+            return Counter({"CA|Toronto": sum(n for d, n in visits.items() if a <= d <= b)})
+
+        state = update(SETTINGS, None, TODAY, fetch)
+        later = TODAY + timedelta(days=51)
+        state = update(SETTINGS, state, later, fetch)
+        self.assertEqual(state["totals"], {"CA|Toronto": 13})
+        self.assertEqual(state["display_totals"], state["totals"])
+        self.assertEqual(update(SETTINGS, state, later, fetch), state)
+        with self.assertRaises(ValueError):
+            update(dict(SETTINGS, property_id="4321"), state, later, fetch)
+
+    def test_incomplete_response(self):
+        class Client:
+            def run_report(self, request):
+                return RunReportResponse(metadata={"data_loss_from_other_row": True})
+
+        with self.assertRaises(RuntimeError):
+            report(Client(), SETTINGS, TODAY, TODAY)
+
+
+if __name__ == "__main__":
+    unittest.main()

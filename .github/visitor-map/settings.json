@@ -5,7 +5,6 @@
   "start_date": "2026-12-01",
   "hostname": "weiran-xiong.github.io",
   "flag_counter": {
-    "id": "cRvL",
     "countries": ["CN", "JP", "US", "DE", "HK", "JO", "GB", "SG"],
     "historical_city_weights": {
       "CN|Beijing": 1,

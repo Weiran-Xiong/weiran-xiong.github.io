@@ -426,6 +426,35 @@
   const hint = surface.querySelector('.map-hint');
   const [plus, minus, reset] = controls.querySelectorAll('button');
 
+  // Save only public markers and coverage for the bundled map, never the terrain.
+  function recoverMarkers(markers, regions, world, top) {
+    const current = {markers, regions, world, top};
+    try {
+      const key = 'visitor-map:v1:' + image.dataset.archive;
+      if (!image.onerror) {
+        const raw = localStorage.getItem(key);
+        if (!raw || raw.length > 65536) return current;
+        const saved = JSON.parse(raw);
+        if (saved.world === world && saved.top === top && Number.isInteger(saved.regions) &&
+            saved.regions >= regions && Array.isArray(saved.markers) &&
+            saved.markers.length >= markers.length && saved.markers.every(validMarker)) return saved;
+      } else {
+        const data = JSON.stringify(current);
+        if (data.length <= 65536) localStorage.setItem(key, data);
+      }
+    } catch {
+      // Private browsing and storage limits must not prevent the map from loading.
+    }
+    return current;
+
+    function validMarker(m) {
+      return m && typeof m.name === 'string' && m.name.length > 0 &&
+        Number.isFinite(m.x) && m.x >= 0 && m.x <= world &&
+        Number.isFinite(m.y) && m.y >= top && m.y <= top + world / 2 &&
+        Number.isFinite(m.r) && m.r > 0 && m.r < 20;
+    }
+  }
+
   async function enhance() {
     const response = await fetch(image.currentSrc || image.src, {referrerPolicy: 'no-referrer'});
     if (!response.ok) return;
@@ -443,13 +472,28 @@
     const units = world / 360;
     const projectY = y => top + (overviewNorth - miller(90 - (y - top) / units)) * units;
     const minNorth = projectY(top), maxSouth = projectY(top + world / 2);
-    const cities = [];
+    const points = [];
     for (const dot of doc.querySelectorAll('circle')) {
       const name = dot.querySelector('title')?.textContent.trim();
       const x = Number(dot.getAttribute('cx'));
       const y = Number(dot.getAttribute('cy'));
       const r = Number(dot.getAttribute('r'));
       if (!name || !(x >= 0 && x <= world && y >= top && y <= top + world / 2 && r > 0 && r < 20)) continue;
+      points.push({name, x, y, r});
+    }
+    if (!points.length) return;
+
+    // During deployment the previous export can still contain a third metric.
+    const stats = doc.getElementById('statistics');
+    if (!stats) return;
+    const labels = stats.querySelectorAll('.caption');
+    const values = stats.querySelectorAll('.value');
+    if (labels.length < 2 || values.length !== labels.length) return;
+    const count = i => Number(values[i].textContent.replace(/,/g, ''));
+    if (count(0) !== points.length || !Number.isInteger(count(1))) return;
+    const {markers, regions} = recoverMarkers(points, count(1), world, top);
+    const cities = [];
+    for (const {name, x, y, r} of markers) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'map-city';
@@ -460,21 +504,13 @@
       button.addEventListener('blur', hide);
       viewport.appendChild(button);
     }
-    if (!cities.length) return;
-
-    // During deployment the previous export can still contain a third metric.
-    const stats = doc.getElementById('statistics');
-    if (!stats) return;
-    const labels = stats.querySelectorAll('.caption');
-    const values = stats.querySelectorAll('.value');
-    if (labels.length < 2 || values.length !== labels.length) return;
     const paint = visitorAtlas(geo, paths, world, top, cities, geo.dataset.root, projectY);
     const bar = surface.querySelector('.map-stats');
     Array.from(labels).slice(0, 2).forEach((label, i) => {
       const item = document.createElement('div');
       const number = document.createElement('strong');
       const caption = document.createElement('span');
-      number.textContent = values[i].textContent;
+      number.textContent = [cities.length, regions][i].toLocaleString('en-US');
       caption.textContent = label.textContent;
       item.append(number, caption);
       bar.appendChild(item);
@@ -674,8 +710,17 @@
     surface.querySelector('.map-stats').hidden = true;
     viewport.hidden = controls.hidden = true;
   }).finally(() => {
+    if (!image.onerror) document.getElementById('map-saved').hidden = false;
     surface.closest('#visitor-map').hidden = false;
   });
   if (image.complete && image.naturalWidth) start();
-  else image.addEventListener('load', start, {once: true});
+  else {
+    image.addEventListener('load', start, {once: true});
+    // A blocked image request can hang indefinitely without firing an error.
+    setTimeout(function retry() {
+      if (image.complete || !image.onerror) return;
+      image.onerror();
+      if (image.onerror) setTimeout(retry, 4000);
+    }, 4000);
+  }
 })();

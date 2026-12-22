@@ -3,6 +3,7 @@
 GitHub Pages serves the homepage from `main`. The [Visitor map workflow](https://github.com/Weiran-Xiong/weiran-xiong.github.io/actions/workflows/visitor-map.yml) runs daily at 06:23 China Standard Time (22:23 UTC on the previous day). GitHub may queue scheduled runs. The workflow publishes the following files to the separate `visitor-map` branch.
 
 - [cities.json](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/cities.json) stores cumulative city totals, the archive cutoff date and country coverage.
+- [cities/](https://github.com/Weiran-Xiong/weiran-xiong.github.io/tree/visitor-map/cities) contains dated city checkpoints. The latest valid file can restore a missing `cities.json`.
 - [world.svg](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/world.svg) supplies the map geometry, markers and summary counts. It also serves as the static fallback.
 - [flag-counter.json](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/flag-counter.json) holds the latest verified country counts, visitor total and pageviews.
 - [flag-counter.svg](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/flag-counter.svg) is a standalone image with the snapshot date and totals.
@@ -10,7 +11,7 @@ GitHub Pages serves the homepage from `main`. The [Visitor map workflow](https:/
 
 ## Flag Counter backup and recovery
 
-The workflow reads the public country list and lifetime totals before Google authentication. It never requests the counting image. Pushes to the backup code or workflow on `main` run the backup alone. Scheduled and manual runs also refresh the city map.
+The workflow reads the public country list and lifetime totals before Google authentication. It never requests the counting image. Pushes to the backup code, counter configuration or workflow on `main` refresh the counter archive and country coverage. Scheduled and manual runs then request new city data from GA4. A failed counter report leaves the last valid totals in place and raises an Actions error after the map steps.
 
 The first report must match or exceed the [initial totals](flag-counter-baseline.json). Later reports must also preserve all previous countries and cumulative counts. A missing page, duplicate country, total mismatch or decrease fails the backup. Check the failed run in Actions and retry after checking the source. No individual visits are stored. Differences between public snapshots may reveal daily changes.
 
@@ -18,7 +19,15 @@ The homepage uses the live counter with up to 255 flags in eight columns. If the
 
 To recover a past image locally, download the corresponding daily JSON and run `python .github/visitor-map/restore.py YYYY-MM-DD.json recovered.svg`. The image uses two-letter codes and can be opened offline. This recovers a display of the totals. It cannot restore records on Flag Counter's servers.
 
-The map appears below Flag Counter once the workflow can locate a city. The homepage hides the map if both SVG sources fail.
+### Replacing a lost counter
+
+1. Check the last good `flag-counter.json` and the dated snapshots. Keep the existing `visitor-map` branch and both baseline files.
+2. Create a fresh counter for this site only. In [the active counter configuration](../../_data/flag_counter.json), set `id` to its case-sensitive ID and `server` to the host prefix in the new embed code (for example, `s05`). Leave `first_id` unchanged. Keep `flag_counter_archive` off to load the new counter.
+3. Publish to `main`. The site and workflow share the same configuration. After the new counter records its first visit, check the next successful backup. If needed, run **Actions → Visitor map → Run workflow** on `main`.
+
+The first successful switch preserves the previous total as one entry in `generations`. Each successful report replaces the entry for its own ID. The archive sums those entries by country and for pageviews. Retries and reused IDs cannot add the same snapshot twice. Use nonoverlapping, site-specific counters. There is no cross-counter visitor identification, and visits lost before a successful snapshot cannot be recovered.
+
+After a switch the site shows the latest combined snapshot above the live counter and its statistics link. The official service tracks the active counter only. A decrease under the same ID requires investigation and will never start a new generation automatically.
 
 ## Configuration
 
@@ -38,9 +47,9 @@ The map appears below Flag Counter once the workflow can locate a city. The home
 
 The workflow filters GA4 [screenPageViews](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) by hostname and groups views by country or region code and city. Repeat views count. Flag Counter maintains its own pageview total. Differences in collection, blocking and reporting times can affect the two sources.
 
-- **Countries / regions** counts distinct two-letter codes across GA4 and the [Flag Counter country summary](https://s01.flagcounter.com/countries/cRvL/). The map reads the latest validated counter snapshot and retains previously recorded codes if the source is unavailable. New codes alone do not create city markers.
+- **Countries / regions** counts distinct two-letter codes across GA4 and the [Flag Counter country summary](https://s01.flagcounter.com/countries/cRvL/). The map keeps the union of previous codes, valid GA4 country codes and verified counter generations. A counter change leaves all prior country coverage intact. New codes alone do not create city markers.
 - **Mapped cities** counts distinct plotted locations, including representative cities. A country can contribute to coverage even when its city is missing or cannot be located. Cities with the same normalized name and country code can share a marker.
-- **Marker size** follows a fixed logarithmic curve. Each city's weight combines cumulative GA4 views with its fixed historical weight, if any. Rebuilding the map applies that weight once. The archive fields `totals` and `archived` contain only GA4 counts.
+- **Marker size** follows a fixed logarithmic curve. Each city's weight combines cumulative GA4 views with its fixed historical weight, if any. Rebuilding the map applies that weight once. The archive fields `totals` and `archived` contain only GA4 counts. The separate `display_totals` field keeps the highest observed total for each city, so later corrections can leave a larger marker than the current report would show. The display values never feed back into the next GA4 calculation.
 
 ### Historical coverage
 
@@ -57,11 +66,15 @@ Flag Counter provides country-level data. The `flag_counter.historical_city_weig
 
 The archive accumulates across calendar years. Each run fills gaps since the last cutoff and queries the most recent four calendar days again to capture late reports. Earlier corrections require a separate rebuild. The configured start date is 1 December 2026. Available data begins when GA4 collection starts.
 
+Each run saves a checkpoint of the latest validated city data and country coverage before Google authentication. Its filename records the backup day, even when the last successful GA4 report is older. An unavailable GA4 service leaves the reporting cutoff unchanged. An incomplete report, a lower total or a lost marker stops the city update. The next successful run queries the gap from the saved cutoff. City-level data depends on what GA4 collects and makes available. Locations without usable coordinates remain in the JSON.
+
 Keep `property_id`, `hostname` and `start_date` consistent with the archive. The build stops if the source changes or cumulative views decrease. Back up `cities.json` and `world.svg` together and restore them from the same commit if needed. If [GitHub disables the scheduled workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) after prolonged inactivity, re-enable it in Actions and run it manually.
 
 The public archive contains aggregates. Comparing revisions may reveal daily changes by city. The reporting query requests no user identifiers, IP addresses or individual visit timestamps. GA4 collection settings remain separate.
 
 ## Interactive map
+
+The homepage shows the map independently of the tracking tag. If GitHub and the CDN both fail, it uses the [bundled map](../../assets/visitor-map/archive.svg) from 22 December 2026. A returning browser can reuse more recent public markers stored locally, subject to a 65,536-character limit. The saved view is labeled in the credits. Refresh the bundled file from a verified two-column `world.svg` when updating the site.
 
 Flag Counter and the map share an 800 px maximum width. The interactive map uses a 2∶1 viewport and a [Miller cylindrical projection](https://proj.org/en/stable/operations/projections/mill.html) from 84° N to approximately 58° S at the default zoom. The client projects terrain, water, boundaries, labels and markers together. The static SVG uses an equirectangular projection. The client reads the first two summary values from both current and older three-metric exports.
 

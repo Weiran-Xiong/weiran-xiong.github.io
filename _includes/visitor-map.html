@@ -1,4 +1,3 @@
-{% if site.google_analytics_id and site.google_analytics_id != "" %}
 {% assign map_url = "https://raw.githubusercontent.com/" | append: site.repository | append: "/visitor-map/world.svg" %}
 <div id="visitor-map" hidden>
   <div class="map-surface">
@@ -6,8 +5,10 @@
     <a class="map-static" href="{{ map_url }}" target="_blank" rel="noopener" aria-label="Open full visitor map" style="display:block;">
       <img src="{{ map_url }}" alt="Visitor map showing mapped cities and countries or regions"
            style="display:block; width:100%; height:auto;" referrerpolicy="no-referrer"
-           onload="this.parentNode.href=this.src; setTimeout(function(){document.getElementById('visitor-map').hidden=false},2500);"
-           onerror="this.onerror=null; this.src='https://cdn.jsdelivr.net/gh/{{ site.repository }}@visitor-map/world.svg';">
+           onload="this.parentNode.href=this.src; setTimeout(function(){document.getElementById('visitor-map').hidden=false; if (!this.onerror) document.getElementById('map-saved').hidden=false}.bind(this),2500);"
+           data-cdn="https://cdn.jsdelivr.net/gh/{{ site.repository }}@visitor-map/world.svg"
+           data-archive="{{ site.baseurl }}/assets/visitor-map/archive.svg"
+           onerror="if (this.dataset.cdn) { this.src=this.dataset.cdn; delete this.dataset.cdn; } else { this.onerror=null; this.src=this.dataset.archive; }">
     </a>
     <div class="map-frame">
       <div class="map-window" hidden role="group" aria-label="Visitor map">
@@ -25,10 +26,9 @@
       </div>
     </div>
   </div>
-  <small class="map-credits">Google Analytics ·
+  <small class="map-credits"><span id="map-saved" hidden>Saved map · </span>Google Analytics ·
     <a href="https://github.com/michaelsaxon/analytics2map" rel="noopener">analytics2map</a> ·
     <a href="https://www.geonames.org/" rel="noopener">GeoNames</a>
   </small>
 </div>
 <script src="{{ site.baseurl }}/assets/js/visitor-map.js" defer></script>
-{% endif %}

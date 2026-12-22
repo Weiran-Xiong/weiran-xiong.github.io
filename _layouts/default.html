@@ -32,16 +32,27 @@ layout: compress
     {% include scripts.html %}
 
     <div class="visitor-stats">
+      {% assign counter = site.data.flag_counter %}
       {% assign flag_archive = "https://raw.githubusercontent.com/" | append: site.repository | append: "/visitor-map/flag-counter.svg" %}
       {% if site.flag_counter_archive %}
         <a class="visitor-flags" href="{{ flag_archive }}">
           <img src="{{ flag_archive }}" alt="Archived visitor totals">
         </a>
       {% else %}
-        <a class="visitor-flags" href="https://info.flagcounter.com/cRvL">
-          <img src="https://s01.flagcounter.com/count2/cRvL/bg_FFFFFF/txt_000000/border_CCCCCC/columns_8/maxflags_255/viewers_0/labels_1/pageviews_1/flags_0/percent_0/"
+        {% if counter.id != counter.first_id %}
+          <a class="visitor-flags" href="{{ flag_archive }}" style="margin-bottom:0.75rem">
+            <img src="{{ flag_archive }}" alt="All-time visitor totals through the last backup">
+          </a>
+          <small>Current counter</small>
+        {% endif %}
+        <a class="visitor-flags" href="https://info.flagcounter.com/{{ counter.id }}">
+          <img src="https://{{ counter.server }}.flagcounter.com/count2/{{ counter.id }}/bg_FFFFFF/txt_000000/border_CCCCCC/columns_8/maxflags_255/viewers_0/labels_1/pageviews_1/flags_0/percent_0/"
                alt="Flag Counter" border="0"
-               onerror="this.onerror=null; this.parentNode.href='{{ flag_archive }}'; this.alt='Archived visitor totals'; this.src='{{ flag_archive }}';">
+               {% if counter.id != counter.first_id %}
+               onerror="this.onerror=null; this.alt='Current counter unavailable';"
+               {% else %}
+               onerror="this.onerror=null; this.parentNode.href='{{ flag_archive }}'; this.alt='Archived visitor totals'; this.src='{{ flag_archive }}';"
+               {% endif %}>
         </a>
       {% endif %}
       {% include visitor-map.html %}
