@@ -1,9 +1,10 @@
 {
   "archived": {
-    "CN|Guangzhou": 5
+    "CN|Guangzhou": 7,
+    "CN|Shanghai": 1
   },
   "display_totals": {
-    "CN|Guangzhou": 15,
+    "CN|Guangzhou": 24,
     "CN|Shanghai": 6
   },
   "flag_counter": {
@@ -23,9 +24,9 @@
     "property_id": "570827212",
     "start_date": "2026-12-01"
   },
-  "through": "2026-12-18",
+  "through": "2026-12-19",
   "totals": {
-    "CN|Guangzhou": 15,
+    "CN|Guangzhou": 24,
     "CN|Shanghai": 6
   }
 }
