@@ -1,11 +1,13 @@
 {
   "archived": {
     "CN|Guangzhou": 7,
-    "CN|Shanghai": 1
+    "CN|Shanghai": 3
   },
   "display_totals": {
-    "CN|Guangzhou": 24,
-    "CN|Shanghai": 6
+    "CN|Guangzhou": 25,
+    "CN|Shanghai": 7,
+    "SG|Singapore": 1,
+    "US|": 1
   },
   "flag_counter": {
     "countries": [
@@ -24,9 +26,11 @@
     "property_id": "570827212",
     "start_date": "2026-12-01"
   },
-  "through": "2026-12-19",
+  "through": "2026-12-20",
   "totals": {
-    "CN|Guangzhou": 24,
-    "CN|Shanghai": 6
+    "CN|Guangzhou": 25,
+    "CN|Shanghai": 7,
+    "SG|Singapore": 1,
+    "US|": 1
   }
 }
