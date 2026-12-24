@@ -4,9 +4,9 @@
     "CN|Shanghai": 3
   },
   "display_totals": {
-    "CN|Guangzhou": 25,
+    "CN|Guangzhou": 26,
     "CN|Shanghai": 7,
-    "SG|Singapore": 1,
+    "SG|Singapore": 2,
     "US|": 1
   },
   "flag_counter": {
@@ -29,9 +29,9 @@
   },
   "through": "2026-12-20",
   "totals": {
-    "CN|Guangzhou": 25,
+    "CN|Guangzhou": 26,
     "CN|Shanghai": 7,
-    "SG|Singapore": 1,
+    "SG|Singapore": 2,
     "US|": 1
   }
 }
