@@ -11,7 +11,9 @@ GitHub Pages serves the homepage from `main`. The [Visitor map workflow](https:/
 
 ## Flag Counter backup and recovery
 
-The workflow reads the public country list and lifetime totals before Google authentication. It never requests the counting image. Pushes to the backup code, counter configuration or workflow on `main` refresh the counter archive and country coverage. Scheduled and manual runs then request new city data from GA4. A failed counter report leaves the last valid totals in place and raises an Actions error after the map steps.
+The workflow reads the public country list and lifetime totals before Google authentication. It never requests the counting image. Pushes to the backup code, counter configuration or workflow on `main` refresh the counter archive and country coverage. Scheduled and manual runs then request new city data from GA4. Each retry reads a fresh country list and the lifetime header from a public history report. The 7-, 30- and 90-day views share the same cumulative totals. The workflow retries after 5, 20 and 60 seconds and reports persistent errors in **Check and archive Flag Counter totals**. The map can still update.
+
+The [verified recovery snapshot](flag-counter-recovery.json) fills the December 24, 2026 gap only if the existing archive is older and uses the original counter. The workflow stages this snapshot separately so a failed live request cannot erase it. Existing snapshots from that day or later take precedence.
 
 The first report must match or exceed the [initial totals](flag-counter-baseline.json). Later reports must also preserve all previous countries and cumulative counts. A missing page, duplicate country, total mismatch or decrease fails the backup. Check the failed run in Actions and retry after checking the source. No individual visits are stored. Differences between public snapshots may reveal daily changes.
 

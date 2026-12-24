@@ -32,7 +32,7 @@ def fetch(path, server):
         connection.request("GET", path)
         response = connection.getresponse()
         if response.status != 200:
-            raise OSError(f"Flag Counter returned HTTP {response.status}")
+            raise ValueError(f"{path} returned HTTP {response.status}")
         data = response.read(2_000_001)
         if len(data) > 2_000_000:
             raise ValueError("Unexpectedly large statistics page")
@@ -45,14 +45,14 @@ def plain(html):
     return unescape(re.sub(r"<[^>]*>", " ", html)).strip()
 
 
-def country_counts(counter, read):
+def country_counts(counter, read, first_page=""):
     """Check consecutive page ranges and collect only country-level chart rows."""
     chart = re.compile(r"""href=["']?/detail30/([a-zA-Z]{2})/""" + re.escape(counter)
                        + r"""(?=["'\s>/])""")
     countries = {}
     total = None
     for page in range(1, 256):
-        suffix = "" if page == 1 else str(page)
+        suffix = first_page if page == 1 else str(page)
         html = read(f"/countries/{counter}/{suffix}")
         span = re.search(r"Countries\s+(\d+)\s*-\s*(\d+)\s+of\s+(\d+)", plain(html))
         if not span:
@@ -79,9 +79,11 @@ def country_counts(counter, read):
     raise ValueError("Too many country pages")
 
 
-def collect(counter, today, read):
-    countries = country_counts(counter, read)
-    html = read(f"/more30/{counter}/")
+def collect(counter, today, read, window=30):
+    # Each history view has the same lifetime header above its daily rows.
+    first_page = "" if window == 30 else "1"
+    countries = country_counts(counter, read, first_page)
+    html = read(f"/more{window}/{counter}/{first_page}")
     if not re.search(r"""href=["']?/countries/""" + re.escape(counter) + r"""/(?=["'\s>])""", html):
         raise ValueError("Unexpected counter on the lifetime report")
     summary = plain(html)
@@ -105,10 +107,12 @@ def validate(snapshot, counter):
     if any(not re.fullmatch("[A-Z]{2}", code) or type(n) is not int or n < 1
            for code, n in counts.items()):
         raise ValueError("Invalid country total")
-    if (type(snapshot["visitors"]) is not int or type(snapshot["pageviews"]) is not int
-            or sum(counts.values()) != snapshot["visitors"]
-            or snapshot["visitors"] > snapshot["pageviews"]):
-        raise ValueError("Lifetime and country totals disagree")
+    visitors, views = snapshot["visitors"], snapshot["pageviews"]
+    if type(visitors) is not int or type(views) is not int:
+        raise ValueError("Invalid lifetime totals")
+    if sum(counts.values()) != visitors or visitors > views:
+        raise ValueError(f"Totals disagree (country sum {sum(counts.values())}, "
+                         f"visitors {visitors}, pageviews {views})")
 
 
 def check_progress(current, previous):
@@ -190,32 +194,65 @@ def archive(output, snapshot, baseline, active=None):
     return combined
 
 
-def main(output):
-    config = active_counter()
+def verified_report(config):
+    """Read both pages afresh on each attempt, including after a partial response."""
     counter = config["id"]
+    attempts = [(0, 30), (5, 7), (20, 90), (60, 30)]
+
+    def read(path):
+        try:
+            return fetch(path, config["server"])
+        except (OSError, HTTPException) as error:
+            raise ValueError(f"{path} failed ({type(error).__name__})") from error
+
+    for attempt, (wait, window) in enumerate(attempts, 1):
+        if wait:
+            time.sleep(wait)
+        try:
+            snapshot = collect(counter, datetime.now(SHANGHAI).date(), read, window)
+            validate(snapshot, counter)
+            return snapshot
+        except ValueError as error:
+            print(f"Flag Counter attempt {attempt}/{len(attempts)} (more{window}): {error}",
+                  flush=True)
+            if attempt == len(attempts):
+                raise
+
+
+def recover(output, baseline, checkpoint):
+    """Fill a gap only while both published copies predate the verified snapshot."""
+    validate(checkpoint, baseline["id"])
+    latest = output / "flag-counter.json"
+    dated = max((output / "flag-counter").glob("????-??-??.json"), default=None)
+    if not latest.exists() and not dated:
+        raise ValueError("Restore the missing counter archive from branch history")
+    for path in (latest, dated):
+        if path and path.exists():
+            saved = read_json(path)
+            if saved["as_of"] >= checkpoint["as_of"] or saved["id"] != checkpoint["id"]:
+                return
+    archive(output, checkpoint, baseline)
+    print(f"Restored the verified counter snapshot for {checkpoint['as_of']}.")
+
+
+def main(output, recovery_only=False):
+    config = active_counter()
     baseline = read_json(HERE / "flag-counter-baseline.json")
+    if recovery_only:
+        recover(output, baseline, read_json(HERE / "flag-counter-recovery.json"))
+        return
     if not (output / "flag-counter.json").exists() and not any(
             (output / "flag-counter").glob("????-??-??.json")):
         raise ValueError("Restore the missing counter archive from branch history")
-
-    def read(path):
-        return fetch(path, config["server"])
-
-    # Two requests can straddle a new visit. Retry the whole report together.
-    for attempt in range(3):
-        try:
-            snapshot = collect(counter, datetime.now(SHANGHAI).date(), read)
-            validate(snapshot, counter)
-            break
-        except (OSError, HTTPException, ValueError) as error:
-            if attempt == 2:
-                raise
-            print(f"Retrying Flag Counter after an incomplete report: {error}")
-            time.sleep(4 * (attempt + 1))
-    snapshot = archive(output, snapshot, baseline, counter)
+    snapshot = archive(output, verified_report(config), baseline, config["id"])
     print(f"Archived {snapshot['visitors']} visitors across {len(snapshot['countries'])} "
           f"countries and regions, {snapshot['pageviews']} pageviews.")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    try:
+        main(Path(sys.argv[1]), recovery_only=sys.argv[2:] == ["--recover-only"])
+    except ValueError as error:
+        message = str(error).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error::Flag Counter backup failed: {message}", flush=True)
+        sys.exit(1)

@@ -37,14 +37,18 @@ jobs:
       - name: Check and archive Flag Counter totals
         id: counter
         continue-on-error: true
+        timeout-minutes: 5
         run: |
           python3 -B .github/visitor-map/test_flag_counter.py
+          # Stage only verified snapshots. A failed live request can still leave a valid recovery.
+          python3 -B .github/visitor-map/flag_counter.py map-output --recover-only
+          git -C map-output add -- flag-counter.json flag-counter.svg flag-counter/
           python3 -B .github/visitor-map/flag_counter.py map-output
+          git -C map-output add -- flag-counter.json flag-counter.svg flag-counter/
       - name: Publish the validated counter snapshot
-        if: steps.counter.outcome == 'success'
+        if: steps.counter.outcome == 'success' || steps.counter.outcome == 'failure'
         working-directory: map-output
         run: |
-          git add -- flag-counter.json flag-counter.svg flag-counter/
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'Archive daily Flag Counter totals'
           git push origin HEAD:refs/heads/visitor-map
@@ -109,5 +113,5 @@ jobs:
       - name: Report a missed counter backup
         if: always() && steps.counter.outcome == 'failure'
         run: |
-          echo "::error::No new Flag Counter snapshot was published. Check the counter report and previous totals."
+          echo "::error::Live Flag Counter backup failed. See Check and archive Flag Counter totals for details."
           exit 1

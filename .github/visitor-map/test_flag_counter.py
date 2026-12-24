@@ -6,9 +6,10 @@ from pathlib import Path
 from string import ascii_uppercase
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from flag_counter import archive, collect, read_json, validate
+from flag_counter import archive, collect, read_json, recover, validate, verified_report
 from restore import render
 
 DAY = date(2026, 12, 31)
@@ -59,6 +60,46 @@ class CounterTests(unittest.TestCase):
         ]:
             with self.subTest(path=path, html=html), self.assertRaises(ValueError):
                 collect("test", DAY, {**pages, path: html}.__getitem__)
+
+    @patch("flag_counter.time.sleep")
+    @patch("flag_counter.fetch")
+    def test_retry_reads_fresh_country_list_and_lifetime_header(self, fetch, sleep):
+        first = page(1, 1, [("US", 2)])
+        second = page(1, 2, [("GB", 1), ("US", 2)])
+        fetch.side_effect = [first, totals(5, 3), TimeoutError(), second, totals(5, 3)]
+        result = verified_report({"id": "test", "server": "s01"})
+        self.assertEqual(result["countries"], BASE["countries"])
+        self.assertEqual((result["visitors"], result["pageviews"]), (3, 5))
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [
+            "/countries/test/", "/more30/test/", "/countries/test/1",
+            "/countries/test/1", "/more90/test/1"])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 20])
+
+    @patch("flag_counter.time.sleep")
+    @patch("flag_counter.fetch")
+    def test_all_reports_fail(self, fetch, sleep):
+        fetch.side_effect = [page(1, 1, [("GB", 1)]), totals(5, 3)] * 4
+        with self.assertRaisesRegex(ValueError, "country sum 1, visitors 3"):
+            verified_report({"id": "test", "server": "s01"})
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 20, 60])
+
+    def test_recovery_never_replaces_a_newer_snapshot(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            checkpoint = dict(BASE, as_of="2027-01-01", pageviews=6)
+            with self.assertRaises(ValueError):
+                recover(root, BASE, checkpoint)
+            archive(root, BASE, BASE)
+            with self.assertRaises(ValueError):
+                recover(root, BASE, dict(checkpoint, pageviews=4))
+            recover(root, BASE, checkpoint)
+            self.assertEqual(read_json(root / "flag-counter/2027-01-01.json"), checkpoint)
+            for day in ["2027-01-01", "2027-01-02"]:
+                newer = dict(checkpoint, as_of=day, pageviews=7)
+                archive(root, newer, BASE)
+                recover(root, BASE, checkpoint)
+                self.assertEqual(read_json(root / "flag-counter.json"), newer)
+                self.assertEqual(read_json(root / "flag-counter/2027-01-01.json")["pageviews"], 7)
 
     def test_reset_does_not_overwrite_files(self):
         with TemporaryDirectory() as folder:
@@ -125,4 +166,4 @@ class CounterTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(buffer=True)
