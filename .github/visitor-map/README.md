@@ -1,6 +1,6 @@
 # Visitor map
 
-GitHub Pages serves the homepage from `main`. The [Visitor map workflow](https://github.com/Weiran-Xiong/weiran-xiong.github.io/actions/workflows/visitor-map.yml) runs daily at 06:23 China Standard Time (22:23 UTC on the previous day). GitHub may queue scheduled runs. The workflow publishes the following files to the separate `visitor-map` branch.
+GitHub Pages serves the homepage from `main`. The [Visitor map workflow](https://github.com/Weiran-Xiong/weiran-xiong.github.io/actions/workflows/visitor-map.yml) is scheduled for 06:23 and 18:23 China Standard Time (22:23 and 10:23 UTC). GitHub may queue scheduled runs. The workflow publishes the following files to the separate `visitor-map` branch.
 
 - [cities.json](https://raw.githubusercontent.com/Weiran-Xiong/weiran-xiong.github.io/visitor-map/cities.json) stores cumulative city totals, the archive cutoff date and country coverage.
 - [cities/](https://github.com/Weiran-Xiong/weiran-xiong.github.io/tree/visitor-map/cities) contains dated city checkpoints. The latest valid file can restore a missing `cities.json`.
@@ -49,9 +49,17 @@ After a switch the site shows the latest combined snapshot above the live counte
 
 The workflow filters GA4 [screenPageViews](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) by hostname and groups views by country or region code and city. Repeat views count. Flag Counter maintains its own pageview total. Differences in collection, blocking and reporting times can affect the two sources.
 
-- **Countries / regions** counts distinct two-letter codes across GA4 and the [Flag Counter country summary](https://s01.flagcounter.com/countries/cRvL/). The map keeps the union of previous codes, valid GA4 country codes and verified counter generations. A counter change leaves all prior country coverage intact. New codes alone do not create city markers.
+- **Countries / regions** counts distinct two-letter codes across GA4 and the [Flag Counter country summary](https://s01.flagcounter.com/countries/cRvL/). The map keeps the union of previous codes, valid GA4 country codes and verified counter generations. A counter change leaves all prior country coverage intact. New codes count toward coverage immediately.
 - **Mapped cities** counts distinct plotted locations, including representative cities. A country can contribute to coverage even when its city is missing or cannot be located. Cities with the same normalized name and country code can share a marker.
-- **Marker size** follows a fixed logarithmic curve. Each city's weight combines cumulative GA4 views with its fixed historical weight, if any. Rebuilding the map applies that weight once. The archive fields `totals` and `archived` contain only GA4 counts. The separate `display_totals` field keeps the highest observed total for each city, so later corrections can leave a larger marker than the current report would show. The display values never feed back into the next GA4 calculation.
+- **Marker size** follows a fixed logarithmic curve. Each city's weight combines cumulative GA4 views with its historical or representative weight, if any. Rebuilding the map applies that weight once. The archive fields `totals` and `archived` contain only GA4 counts. The separate `display_totals` field keeps the highest observed total for each city, so later corrections can leave a larger marker than the current report would show. The display values never feed back into the next GA4 calculation.
+
+### Delayed representative markers
+
+For each new region in a validated Flag Counter snapshot, the workflow saves its first observation time in `flag_counter.first_seen`. This is a snapshot timestamp. The original visit time is unknown. The [first archived TW observation](https://github.com/Weiran-Xiong/weiran-xiong.github.io/commit/02ff093471e218288fcf3d05d7a0683c7a044ef7) predates this feature and supplies its initial timestamp.
+
+On the first successful GA4 refresh at least 48 hours later, a region without a named city or historical marker receives one representative point. The map uses the regional capital listed by GeoNames, such as Taipei for TW, or the largest available city if the capital cannot be located. Regions without coordinates still count toward coverage. A named GA4 city takes precedence even if its coordinates are unavailable.
+
+The selected city persists in `flag_counter.representatives`. It contributes one display unit on each render. Later GA4 views for the same city enlarge that point. A different city receives its own point. Representative locations are illustrative and never change GA4 counts or Flag Counter totals.
 
 ### Historical coverage
 

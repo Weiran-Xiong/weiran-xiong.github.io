@@ -16,21 +16,49 @@ SVG = "{http://www.w3.org/2000/svg}"
 ET.register_namespace("", SVG[1:-1])
 
 
-def coverage(settings, state, output):
-    """Retain all observed codes, even across changes of counter ID."""
-    codes = set(settings["flag_counter"]["countries"])
-    codes.update(state.get("flag_counter", {}).get("countries", []))
+def merge_flags(earlier, later):
+    """Keep first observations and published marker choices across checkpoints."""
+    codes = set(earlier.get("countries", [])) | set(later.get("countries", []))
+    seen, cities = {}, {}
+    for record in (earlier, later):
+        for code, stamp in record.get("first_seen", {}).items():
+            observed = datetime.fromisoformat(stamp)
+            if code not in codes or observed.tzinfo is None:
+                raise ValueError("Invalid Flag Counter observation")
+            if code not in seen or observed < datetime.fromisoformat(seen[code]):
+                seen[code] = stamp
+        for code, city in record.get("representatives", {}).items():
+            if code not in seen or not isinstance(city, str) or not city.strip():
+                raise ValueError("Invalid representative city")
+            if code in cities and city != cities[code]:
+                raise ValueError("Conflicting representative cities")
+            cities[code] = city
+    return {"countries": sorted(codes), "first_seen": seen, "representatives": cities}
+
+
+def coverage(settings, state, output, now=None):
+    """Only verified counter data starts the clock for a new representative."""
+    config = settings["flag_counter"]
+    flags = merge_flags({}, state.get("flag_counter", {}))
+    codes = set(config["countries"]) | set(flags["countries"])
     codes.update(key.split("|", 1)[0] for key in state["display_totals"])
     snapshot = output / "flag-counter.json"
     if snapshot.exists():
         try:
             saved = read_json(snapshot)
             generations(saved)
-            codes.update(saved["countries"])
         except (ValueError, KeyError, OSError, TypeError):
             print("::warning::Ignoring an invalid Flag Counter archive.")
-    return {"countries": sorted(code for code in codes if re.fullmatch("[A-Z]{2}", code)
-                                and code != "ZZ")}
+        else:
+            codes.update(saved["countries"])
+            stamp = (now or datetime.now(SHANGHAI)).isoformat()
+            initial = config.get("initial_first_seen", {})
+            for code in saved["countries"]:
+                if code not in config["countries"] and code != "ZZ":
+                    flags["first_seen"].setdefault(code, initial.get(code, stamp))
+    flags["countries"] = sorted(code for code in codes if re.fullmatch("[A-Z]{2}", code)
+                                and code != "ZZ")
+    return flags
 
 
 def validate(state, settings):
@@ -63,9 +91,8 @@ def load_state(settings, output):
                 or Counter(prior["archived"]) - Counter(state["archived"])
                 or Counter(prior.get("display_totals", prior["totals"])) - Counter(state["display_totals"])):
             raise ValueError("A city checkpoint went backwards. Inspect the archive.")
-        state.setdefault("flag_counter", {})["countries"] = sorted(
-            set(state.get("flag_counter", {}).get("countries", []))
-            | set(prior.get("flag_counter", {}).get("countries", [])))
+        state["flag_counter"] = merge_flags(prior.get("flag_counter", {}),
+                                            state.get("flag_counter", {}))
         prior = state
     prior["flag_counter"] = coverage(settings, prior, output)
     return prior

@@ -6,6 +6,7 @@
   "hostname": "weiran-xiong.github.io",
   "flag_counter": {
     "countries": ["CN", "JP", "US", "DE", "HK", "JO", "GB", "SG"],
+    "initial_first_seen": {"TW": "2026-12-24T18:16:24+08:00"},
     "historical_city_weights": {
       "CN|Beijing": 1,
       "CN|Chengdu": 1,

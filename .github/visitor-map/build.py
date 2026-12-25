@@ -166,7 +166,71 @@ def basemap(root, scale, offset):
     return china
 
 
-def render(totals, output, flag_countries, historical_weights):
+def representative_city(code, lookup):
+    """Prefer the regional capital, then the largest city with known coordinates."""
+    info = lookup.gc.get_countries().get(code)
+    if not info:
+        return None
+    capital = info.get("capital")
+    if capital and lookup.lookup(capital, code):
+        return capital
+    candidates = (row for row in lookup.gc.get_cities().values()
+                  if row["countrycode"] == code and lookup.lookup(row["name"], code))
+    largest = max(candidates, key=lambda row: (row["population"], row["name"]), default=None)
+    return largest["name"] if largest else None
+
+
+def marker_weights(totals, flags, historical, lookup, now):
+    """Add one permanent display unit per eligible region after a fresh GA4 query."""
+    represented = flags["representatives"]
+    locations = (key.split("|", 1) for key in totals.keys() | historical.keys())
+    named = {code for code, city in locations if city.strip()}
+    for code, stamp in flags["first_seen"].items():
+        if code in named or code in represented:
+            continue
+        if now - datetime.fromisoformat(stamp) < timedelta(hours=48):
+            continue
+        city = representative_city(code, lookup)
+        if city:
+            represented[code] = city
+
+    display = Counter(totals)
+    for key, weight in historical.items():
+        code, city = key.split("|", 1)
+        if (code not in flags["countries"] or type(weight) is not int or weight < 1
+                or not lookup.lookup(city, code)):
+            raise ValueError(f"Invalid historical city or weight: {key}")
+        display[key] += weight
+    for code, city in represented.items():
+        display[f"{code}|{city}"] += 1
+    return display
+
+
+def city_points(display, lookup, country_names):
+    """Combine aliases before computing a single marker radius for each city."""
+    aliases = {
+        ("US", "New York"): "New York City",
+        ("DE", "München"): "Munich",
+        ("TW", "Taipei City"): "Taipei",
+        ("TW", "New Taipei"): "New Taipei City",
+    }
+    points = {}
+    for key, count in sorted(display.items()):
+        code, city = key.split("|", 1)
+        if not city or code not in country_names:
+            continue
+        city = aliases.get((code, city), city)
+        if code == "TW" and not lookup.lookup(city, code):
+            city = city.removesuffix(" City") if city.endswith(" City") else city + " City"
+        if not lookup.lookup(city, code):
+            continue
+        location = Location(city=city, country=code)
+        name = (code, _normalize(city))
+        points[name] = (location, count + points.get(name, (None, 0))[1])
+    return points
+
+
+def render(totals, output, flags, historical_weights, now):
     scale = RenderScale(slug="world", width=1440, height=720, land_resolution="10m",
                         simplify_tolerance=0.0125)
     theme = ThemeConfig(background_color="#ffffff", land_fill="#d8dfe6",
@@ -180,27 +244,8 @@ def render(totals, output, flag_countries, historical_weights):
     lookup._country_index.update({code.lower(): code for code in country_names})
     # Display names only. Keep ISO codes for coordinates, merging and coverage.
     country_names.update({"US": "USA", "GB": "UK", "HK": "China", "MO": "China", "TW": "China"})
-    aliases = {("US", "New York"): "New York City", ("DE", "München"): "Munich"}
-    points, countries = {}, set(flag_countries)
-    # Fixed display weights are never written back to the GA4 archive.
-    display = Counter(totals)
-    for key, weight in (historical_weights or {}).items():
-        code, city = key.split("|", 1)
-        if (code not in countries or type(weight) is not int or weight < 1
-                or not lookup.lookup(city, code)):
-            raise ValueError(f"Invalid historical city or weight: {key}")
-        display[key] += weight
-    for key, count in sorted(display.items()):
-        code, city = key.split("|", 1)
-        if code not in country_names:
-            continue
-        countries.add(code)
-        city = aliases.get((code, city), city)
-        if not city or not lookup.lookup(city, code):
-            continue
-        location = Location(city=city, country=code)
-        name = (code, _normalize(city))
-        points[name] = (location, count + points.get(name, (None, 0))[1])
+    display = marker_weights(totals, flags, historical_weights, lookup, now)
+    points = city_points(display, lookup, country_names)
     if not points:
         return False
     renderer.render(points)
@@ -230,7 +275,7 @@ def render(totals, output, flag_countries, historical_weights):
     # Replace the upstream event-count banner with geographic coverage only.
     root.remove(root.find(SVG + "text"))
     root.remove(root.find(SVG + "rect[@rx]"))
-    draw_summary(root, offset, len(points), len(countries))
+    draw_summary(root, offset, len(points), len(flags["countries"]))
     doc.write(output / "world.svg", encoding="utf-8", xml_declaration=True)
     svg.unlink()
     return True
@@ -267,15 +312,16 @@ def main(output):
     settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
     previous = load_state(settings, output)
     client = BetaAnalyticsDataClient(credentials=Credentials(os.environ["GA_TOKEN"]))
-    today = datetime.now(SHANGHAI).date()
+    now = datetime.now(SHANGHAI)
+    today = now.date()
     state = update(settings, previous, today,
                    lambda start, end: report(client, settings, start, end))
     state["flag_counter"] = previous["flag_counter"]
-    flags = state["flag_counter"] = coverage(settings, state, output)
+    flags = state["flag_counter"] = coverage(settings, state, output, now)
     with TemporaryDirectory() as folder:
         temp = Path(folder)
-        if not render(state["display_totals"], temp, flags["countries"],
-                      settings["flag_counter"].get("historical_city_weights")):
+        if not render(state["display_totals"], temp, flags,
+                      settings["flag_counter"].get("historical_city_weights", {}), now):
             raise RuntimeError("No mapped cities. Keeping the previous map.")
         publish(output, settings, state, (temp / "world.svg").read_bytes(), today)
 

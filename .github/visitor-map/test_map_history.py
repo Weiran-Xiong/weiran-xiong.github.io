@@ -1,12 +1,12 @@
 """Offline tests for independent map checkpoints and coverage."""
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 import xml.etree.ElementTree as ET
 
 from flag_counter import archive, read_json
-from map_history import HERE, SVG, load_state, markers, publish, sync
+from map_history import HERE, SVG, coverage, load_state, markers, merge_flags, publish, sync
 
 
 class MapHistoryTests(unittest.TestCase):
@@ -41,6 +41,29 @@ class MapHistoryTests(unittest.TestCase):
         self.cities.unlink()
         sync(self.root)
         self.assertEqual(read_json(self.cities), state)
+
+    def test_only_verified_regions_start_a_timer(self):
+        now = datetime(2027, 1, 1, 19, 11, tzinfo=timezone.utc)
+        state = {"display_totals": {"CA|": 2}}
+        flags = coverage(self.settings, state, self.root, now)
+        self.assertIn("CA", flags["countries"])
+        self.assertFalse(flags["first_seen"])
+        saved = dict(self.base, countries={**self.base["countries"], "TW": 1, "FR": 1},
+                     visitors=self.base["visitors"] + 2)
+        archive(self.root, saved, self.base)
+        state["flag_counter"] = coverage(self.settings, state, self.root, now)
+        seen = state["flag_counter"]["first_seen"]
+        self.assertEqual(seen, {"FR": now.isoformat(), "TW": "2026-12-24T18:16:24+08:00"})
+        later = coverage(self.settings, state, self.root, now + timedelta(days=1))
+        self.assertEqual(later["first_seen"], seen)
+
+    def test_checkpoint_retains_observation_and_representative(self):
+        earlier = {"countries": ["TW"], "first_seen": {"TW": "2026-12-24T18:16:24+08:00"},
+                   "representatives": {"TW": "Taipei"}}
+        later = {"countries": ["TW"], "first_seen": {"TW": "2026-12-25T13:00:00+08:00"}}
+        self.assertEqual(merge_flags(earlier, later), earlier)
+        with self.assertRaises(ValueError):
+            merge_flags(earlier, dict(later, representatives={"TW": "Tainan"}))
 
     def test_missing_marker_rejected(self):
         state = load_state(self.settings, self.root)

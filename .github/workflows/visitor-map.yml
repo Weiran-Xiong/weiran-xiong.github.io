@@ -1,7 +1,7 @@
 name: Visitor map
 on:
   schedule:
-    - cron: '23 22 * * *'  # 06:23 in Shanghai
+    - cron: '23 10,22 * * *'  # 06:23 and 18:23 in Shanghai
   workflow_dispatch:
   push:
     branches: [main]
