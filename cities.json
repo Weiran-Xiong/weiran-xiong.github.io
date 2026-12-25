@@ -20,7 +20,11 @@
       "SG",
       "TW",
       "US"
-    ]
+    ],
+    "first_seen": {
+      "TW": "2026-12-24T18:16:24+08:00"
+    },
+    "representatives": {}
   },
   "source": {
     "hostname": "weiran-xiong.github.io",
