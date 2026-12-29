@@ -2,6 +2,7 @@
   "archived": {
     "CN|Guangzhou": 29,
     "CN|Shanghai": 7,
+    "JP|Shinjuku City": 1,
     "SG|Singapore": 2,
     "US|": 1
   },
@@ -10,7 +11,7 @@
     "CN|Shanghai": 7,
     "JP|Kobe": 1,
     "JP|Sapporo": 1,
-    "JP|Shibuya": 4,
+    "JP|Shibuya": 7,
     "JP|Shinjuku City": 1,
     "SG|Singapore": 2,
     "US|": 1
@@ -39,13 +40,13 @@
     "property_id": "570827212",
     "start_date": "2026-12-01"
   },
-  "through": "2026-12-25",
+  "through": "2026-12-26",
   "totals": {
     "CN|Guangzhou": 29,
     "CN|Shanghai": 7,
     "JP|Kobe": 1,
     "JP|Sapporo": 1,
-    "JP|Shibuya": 4,
+    "JP|Shibuya": 7,
     "JP|Shinjuku City": 1,
     "SG|Singapore": 2,
     "US|": 1
