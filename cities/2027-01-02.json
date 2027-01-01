@@ -3,7 +3,8 @@
     "CN|Guangzhou": 29,
     "CN|Shanghai": 7,
     "JP|Kobe": 1,
-    "JP|Shibuya": 4,
+    "JP|Sapporo": 1,
+    "JP|Shibuya": 7,
     "JP|Shinjuku City": 1,
     "SG|Singapore": 2,
     "US|": 1
@@ -43,7 +44,7 @@
     "property_id": "570827212",
     "start_date": "2026-12-01"
   },
-  "through": "2026-12-28",
+  "through": "2026-12-29",
   "totals": {
     "CN|Guangzhou": 29,
     "CN|Shanghai": 7,
