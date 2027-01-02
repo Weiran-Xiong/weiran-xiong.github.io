@@ -13,11 +13,12 @@
     "CN|Guangzhou": 29,
     "CN|Shanghai": 7,
     "CN|Suzhou": 1,
+    "JP|Chitose": 1,
     "JP|Kobe": 1,
     "JP|Sapporo": 1,
     "JP|Shibuya": 9,
     "JP|Shinjuku City": 1,
-    "SG|Singapore": 2,
+    "SG|Singapore": 4,
     "US|": 1
   },
   "flag_counter": {
@@ -49,11 +50,12 @@
     "CN|Guangzhou": 29,
     "CN|Shanghai": 7,
     "CN|Suzhou": 1,
+    "JP|Chitose": 1,
     "JP|Kobe": 1,
     "JP|Sapporo": 1,
     "JP|Shibuya": 9,
     "JP|Shinjuku City": 1,
-    "SG|Singapore": 2,
+    "SG|Singapore": 4,
     "US|": 1
   }
 }
