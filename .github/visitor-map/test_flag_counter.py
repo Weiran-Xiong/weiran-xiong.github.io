@@ -29,7 +29,88 @@ def totals(views, visitors):
             f"{views:,}\n times by {visitors:,} visitors!")
 
 
+def history(rows, header=""):
+    body = "".join(f"<tr><td>{day}</td><td>{n}</td><td>{views}</td></tr>"
+                   for day, n, views in rows)
+    return (f"<a href=/countries/test/>Details</a>{header}<table>"
+            "<tr><td>Date</td><td>Visitors</td><td>Flag Counter Views</td></tr>"
+            f"{body}</table>")
+
+
 class CounterTests(unittest.TestCase):
+    def test_markup_and_second_header(self):
+        pages = {"/countries/test/": page(1, 2, [("US", 2), ("GB", 1)]),
+                 "/more30/test/": history([], '<a href="/more30/test/2">2</a>'),
+                 "/more30/test/2": totals(5, 3).replace("has been", "has <b>been</b>")}
+        self.assertEqual(collect("test", DAY, pages.__getitem__), BASE)
+        pages["/more30/test/2"] = totals(5, 3).replace("test", "other")
+        with self.assertRaisesRegex(ValueError, "Unexpected counter"):
+            collect("test", DAY, pages.__getitem__)
+
+    def test_daily_changes_across_year_and_same_day_retries(self):
+        pages = {"/countries/test/": page(1, 2, [("US", 2), ("GB", 1)]),
+                 "/more30/test/": history([("Today", 1, 2), ("December 30, 2026", 0, 1)],
+                                         totals(5, 3))}
+        # The archive day in Shanghai is ahead of the report day.
+        prior = collect("test", date(2027, 1, 1), pages.__getitem__)
+        self.assertEqual(prior["report_day"]["date"], "2026-12-31")
+        pages["/countries/test/"] = page(1, 2, [("US", 4), ("GB", 1)])
+        pages["/more30/test/"] = history([("Today", 1, 1), ("January 1, 2027", 0, 2),
+                                         ("December 31, 2026", 2, 5)])
+        for _ in range(2):
+            prior = collect("test", date(2027, 1, 2), pages.__getitem__, previous=prior)
+            validate(prior, "test")
+            self.assertEqual((prior["visitors"], prior["pageviews"]), (5, 11))
+        pages["/more30/test/"] = history([("Today", 1, 3), ("January 1, 2027", 0, 2)])
+        newer = collect("test", date(2027, 1, 2), pages.__getitem__, previous=prior)
+        self.assertEqual((newer["visitors"], newer["pageviews"]), (5, 13))
+
+    def test_missing_anchor_gap_and_rollback(self):
+        prior = dict(BASE, report_day={"date": "2026-12-31", "visitors": 1, "pageviews": 2})
+        pages = {"/countries/test/": page(1, 2, [("US", 2), ("GB", 1)])}
+        recent = [("Today", 0, 0), ("January 1, 2027", 0, 1)]
+        complete = recent + [("December 31, 2026", 1, 2)]
+        for previous, rows in [
+            (BASE, complete), (dict(prior, id="other"), complete),
+            (prior, recent), (prior, [("Today", 0, 0)]),
+            (prior, recent + [("December 30, 2026", 0, 0), complete[-1]]),
+            (prior, recent + [("December 31, 2026", 1, 1)]),
+            (prior, recent + [("December 31, 2026", 1, "?")]),
+            (prior, [("Today", 1, 2), ("December 30, 2026", 0, 1)]),
+        ]:
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                pages["/more30/test/"] = history(rows)
+                collect("test", date(2027, 1, 2), pages.__getitem__, previous=previous)
+
+    def test_second_page_timeout_uses_complete_daily_data(self):
+        prior = dict(BASE, report_day={"date": DAY.isoformat(), "visitors": 1, "pageviews": 2})
+
+        def read(path):
+            if path == "/more30/test/2":
+                raise TimeoutError()
+            if path == "/countries/test/":
+                return page(1, 2, [("US", 2), ("GB", 1)])
+            return history([("Today", 1, 3), ("December 30, 2026", 0, 1)],
+                           '<a href="/more30/test/2">Next</a>')
+        self.assertEqual(collect("test", DAY, read, previous=prior)["pageviews"], 6)
+
+    def test_conflicting_pageview_totals_rejected(self):
+        prior = dict(BASE, report_day={"date": DAY.isoformat(), "visitors": 1, "pageviews": 2})
+        pages = {"/countries/test/": page(1, 2, [("US", 2), ("GB", 1)]),
+                 "/more30/test/": history([("Today", 1, 3), ("December 30, 2026", 0, 1)],
+                                         '<a href="/more30/test/2">Next</a>'),
+                 "/more30/test/2": totals(8, 3)}
+        with self.assertRaisesRegex(ValueError, "daily totals disagree"):
+            collect("test", DAY, pages.__getitem__, previous=prior)
+
+    def test_daily_totals_must_match_country_counts(self):
+        previous = dict(BASE, report_day={"date": DAY.isoformat(), "visitors": 1, "pageviews": 2})
+        pages = {"/countries/test/": page(1, 2, [("US", 2), ("GB", 1)]),
+                 "/more30/test/": history([("Today", 2, 3), ("December 30, 2026", 0, 0)])}
+        invalid = collect("test", DAY, pages.__getitem__, previous=previous)
+        with self.assertRaisesRegex(ValueError, "Totals disagree"):
+            validate(invalid, "test")
+
     def test_all_pages_and_standalone_image(self):
         codes = ["".join(pair) for pair in product(ascii_uppercase, repeat=2)][:255]
         rows = [(code, "1,000") for code in codes]

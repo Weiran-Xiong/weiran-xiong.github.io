@@ -79,21 +79,111 @@ def country_counts(counter, read, first_page=""):
     raise ValueError("Too many country pages")
 
 
-def collect(counter, today, read, window=30):
+def lifetime(html, counter):
+    """Require the correct counter on every history page, including page two."""
+    if not re.search(r"""href=["']?/countries/""" + re.escape(counter) + r"""/(?=["'\s>])""", html):
+        raise ValueError("Unexpected counter on the lifetime report")
+    text = " ".join(plain(html).split())
+    match = re.search(rf"\bThis counter has been viewed ({NUMBER}) times? by "
+                      rf"({NUMBER}) visitors?\b", text, re.I)
+    if match:
+        views, visitors = (int(n.replace(",", "")) for n in match.groups())
+        return visitors, views
+    return None
+
+
+def daily_rows(html):
+    """Read a contiguous prefix from Today through the older dated rows."""
+    rows = []
+    found = False
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr\s*>", html, re.I | re.S):
+        cells = [" ".join(plain(cell).split()) for cell in
+                 re.findall(r"<td\b[^>]*>(.*?)</td\s*>", row, re.I | re.S)]
+        if not found:
+            found = cells == ["Date", "Visitors", "Flag Counter Views"]
+            continue
+        if len(cells) != 3 or not all(re.fullmatch(NUMBER, n) for n in cells[1:]):
+            break
+        visitors, views = (int(n.replace(",", "")) for n in cells[1:])
+        if visitors > views:
+            break
+        if not rows:
+            if cells[0] != "Today":
+                break
+            day = None
+        else:
+            try:
+                day = datetime.strptime(cells[0], "%B %d, %Y").date()
+            except ValueError:
+                break
+            if len(rows) == 1:
+                # The service's calendar can differ from the archive's time zone.
+                rows[0] = (day + timedelta(days=1), *rows[0][1:])
+            elif day != rows[-1][0] - timedelta(days=1):
+                break
+        rows.append((day, visitors, views))
+    return rows if len(rows) >= 2 else []
+
+
+def from_daily_rows(rows, previous):
+    """Add changes since a verified partial day, including only the rest of that day."""
+    anchor = previous.get("report_day") if previous else None
+    if not anchor:
+        return None
+    start = date.fromisoformat(anchor["date"])
+    visitors, views = previous["visitors"], previous["pageviews"]
+    for day, added, hits in rows:
+        if day == start:
+            added -= anchor["visitors"]
+            hits -= anchor["pageviews"]
+            if added < 0 or hits < added:
+                raise ValueError("Daily totals went backwards or disagree")
+            return visitors + added, views + hits
+        visitors += added
+        views += hits
+    return None
+
+
+def collect(counter, today, read, window=30, previous=None):
     # Each history view has the same lifetime header above its daily rows.
     first_page = "" if window == 30 else "1"
     countries = country_counts(counter, read, first_page)
-    html = read(f"/more{window}/{counter}/{first_page}")
-    if not re.search(r"""href=["']?/countries/""" + re.escape(counter) + r"""/(?=["'\s>])""", html):
-        raise ValueError("Unexpected counter on the lifetime report")
-    summary = plain(html)
-    match = re.search(rf"This counter has been viewed\s+({NUMBER})\s+times?\s+by\s+"
-                      rf"({NUMBER})\s+visitors?\b", summary, re.I)
-    if not match:
-        raise ValueError("Missing lifetime totals")
-    views, visitors = (int(n.replace(",", "")) for n in match.groups())
-    return dict(id=counter, as_of=today.isoformat(), visitors=visitors,
-                pageviews=views, countries=countries)
+    path = f"/more{window}/{counter}/"
+    html = read(path + first_page)
+    totals = lifetime(html, counter)
+    rows = daily_rows(html)
+    if rows and (today - rows[0][0]).days not in (0, 1):
+        rows = []
+    on_first_page = totals is not None
+    if totals is None and re.search(r"""href=["']?""" + re.escape(path) + r"""2(?=["'\s>])""", html):
+        try:
+            second = read(path + "2")
+        except (ValueError, OSError, HTTPException) as error:
+            print(f"Second history page unavailable ({type(error).__name__}).")
+        else:
+            totals = lifetime(second, counter)
+            if totals is not None:
+                print("Using the lifetime header from the second history page.")
+    deltas = None
+    if not on_first_page and previous and previous["id"] == counter:
+        deltas = from_daily_rows(rows, previous)
+        if totals is None and deltas is not None:
+            totals = deltas
+            print("Reconciled daily changes against the previous Flag Counter snapshot.")
+        elif deltas is not None and totals != deltas:
+            raise ValueError("Second history page and daily totals disagree")
+    if totals is None:
+        raise ValueError(f"Missing lifetime totals on more{window} and no complete daily "
+                         f"history since the last checkpoint ({len(rows)} usable rows)")
+    visitors, views = totals
+    snapshot = dict(id=counter, as_of=today.isoformat(), visitors=visitors,
+                    pageviews=views, countries=countries)
+    # A cached second page may describe a different instant from the first.
+    if rows and (on_first_page or deltas is not None):
+        day, added, hits = rows[0]
+        if 0 <= visitors - added <= views - hits:
+            snapshot["report_day"] = dict(date=day.isoformat(), visitors=added, pageviews=hits)
+    return snapshot
 
 
 def validate(snapshot, counter):
@@ -113,6 +203,15 @@ def validate(snapshot, counter):
     if sum(counts.values()) != visitors or visitors > views:
         raise ValueError(f"Totals disagree (country sum {sum(counts.values())}, "
                          f"visitors {visitors}, pageviews {views})")
+    if "report_day" in snapshot:
+        anchor = snapshot["report_day"]
+        added, hits = anchor["visitors"], anchor["pageviews"]
+        day = date.fromisoformat(anchor["date"])
+        if (day.isoformat() != anchor["date"]
+                or (date.fromisoformat(snapshot["as_of"]) - day).days not in (0, 1)
+                or type(added) is not int or type(hits) is not int or not 0 <= added <= hits
+                or not 0 <= visitors - added <= views - hits):
+            raise ValueError("Invalid daily checkpoint")
 
 
 def check_progress(current, previous):
@@ -194,7 +293,7 @@ def archive(output, snapshot, baseline, active=None):
     return combined
 
 
-def verified_report(config):
+def verified_report(config, previous=None, anchor=None):
     """Read both pages afresh on each attempt, including after a partial response."""
     counter = config["id"]
     attempts = [(0, 30), (5, 7), (20, 90), (60, 30)]
@@ -209,8 +308,11 @@ def verified_report(config):
         if wait:
             time.sleep(wait)
         try:
-            snapshot = collect(counter, datetime.now(SHANGHAI).date(), read, window)
+            snapshot = collect(counter, datetime.now(SHANGHAI).date(), read, window,
+                               previous=anchor or previous)
             validate(snapshot, counter)
+            if previous:
+                check_progress(snapshot, previous)
             return snapshot
         except ValueError as error:
             print(f"Flag Counter attempt {attempt}/{len(attempts)} (more{window}): {error}",
@@ -241,10 +343,22 @@ def main(output, recovery_only=False):
     if recovery_only:
         recover(output, baseline, read_json(HERE / "flag-counter-recovery.json"))
         return
-    if not (output / "flag-counter.json").exists() and not any(
-            (output / "flag-counter").glob("????-??-??.json")):
+    latest = output / "flag-counter.json"
+    if not latest.exists():
+        latest = max((output / "flag-counter").glob("????-??-??.json"), default=None)
+    if latest is None:
         raise ValueError("Restore the missing counter archive from branch history")
-    snapshot = archive(output, verified_report(config), baseline, config["id"])
+    previous = generations(read_json(latest)).get(config["id"])
+    anchor = previous
+    if previous and "report_day" not in previous:
+        # Existing archives predate the daily fields. Use the verified original
+        # counter checkpoint only while its report date is still on the live page.
+        seed = read_json(HERE / "flag-counter-recovery.json")
+        if seed["id"] == config["id"] and seed["as_of"] <= previous["as_of"]:
+            validate(seed, config["id"])
+            check_progress(previous, seed)
+            anchor = seed
+    snapshot = archive(output, verified_report(config, previous, anchor), baseline, config["id"])
     print(f"Archived {snapshot['visitors']} visitors across {len(snapshot['countries'])} "
           f"countries and regions, {snapshot['pageviews']} pageviews.")
 
