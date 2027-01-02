@@ -40,9 +40,9 @@
     <a href="{{ map_root }}flag-counter.svg" rel="noopener">Archived visitor totals</a>
   {% else %}
     <a class="map-counter" href="https://info.flagcounter.com/{{ counter.id }}" rel="noopener"
-       title="Live Flag Counter statistics">
-      <img src="https://{{ counter.server }}.flagcounter.com/mini/{{ counter.id }}/bg_FFFFFF/txt_455B6F/border_DCE4EB/flags_1/"
-           alt="Flag Counter" border="0"
+       title="Live pageviews on Flag Counter">
+      <img src="https://{{ counter.server }}.flagcounter.com/mini/{{ counter.id }}/bg_FFFFFF/txt_65717D/border_FFFFFF/flags_0/"
+           alt="Live pageviews on Flag Counter"
            onerror="this.parentNode.href='{{ map_root }}flag-counter.svg'; this.parentNode.title=this.parentNode.textContent='Archived visitor totals';">
     </a>
   {% endif %}
