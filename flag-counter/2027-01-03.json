@@ -1,10 +1,10 @@
 {
   "id": "cRvL",
   "as_of": "2027-01-03",
-  "visitors": 50,
-  "pageviews": 164,
+  "visitors": 51,
+  "pageviews": 165,
   "countries": {
-    "JP": 21,
+    "JP": 22,
     "CN": 14,
     "US": 5,
     "DE": 4,
@@ -16,7 +16,7 @@
   },
   "report_day": {
     "date": "2027-01-02",
-    "visitors": 0,
-    "pageviews": 0
+    "visitors": 1,
+    "pageviews": 1
   }
 }
