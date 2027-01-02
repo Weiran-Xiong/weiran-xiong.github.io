@@ -110,9 +110,9 @@ h1:before, .anchor:before {
 
 .visitor-stats {
   box-sizing: border-box;
-  max-width: 824px;
-  padding: 12px 12px 20px;
-  margin: 0 auto;
+  clear: both;
+  width: 100%;
+  padding: 12px 0 20px;
   text-align: center;
 }
 

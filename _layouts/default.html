@@ -25,15 +25,14 @@ layout: compress
           <section class="page__content" itemprop="text">
             {{ content }}
           </section>
+          <div class="visitor-stats">
+            {% include visitor-map.html %}
+          </div>
         </div>
       </article>
     </div>
 
     {% include scripts.html %}
-
-    <div class="visitor-stats">
-      {% include visitor-map.html %}
-    </div>
 
   </body>
 </html>
