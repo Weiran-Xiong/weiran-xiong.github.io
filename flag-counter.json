@@ -1,6 +1,6 @@
 {
   "id": "cRvL",
-  "as_of": "2027-01-02",
+  "as_of": "2027-01-03",
   "visitors": 50,
   "pageviews": 164,
   "countries": {
@@ -13,5 +13,10 @@
     "JO": 1,
     "GB": 1,
     "SG": 1
+  },
+  "report_day": {
+    "date": "2027-01-02",
+    "visitors": 0,
+    "pageviews": 0
   }
 }
