@@ -116,13 +116,6 @@ h1:before, .anchor:before {
   text-align: center;
 }
 
-.visitor-flags,
-.visitor-flags img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 #visitor-map {
   margin-top: 1.25rem;
   font-family: Arial, sans-serif;
@@ -131,9 +124,9 @@ h1:before, .anchor:before {
 
 #visitor-map .map-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  max-width: 620px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
   margin: 0 auto;
   padding: 4px 0 20px;
 }
@@ -163,11 +156,19 @@ h1:before, .anchor:before {
   text-wrap: balance;
 }
 
-#visitor-map .map-credits {
-  display: block;
+.visitor-stats .map-credits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
   margin-top: 10px;
   font: 12px/1.45 Arial, sans-serif;
   color: #65717d;
+}
+
+.visitor-stats .map-counter img {
+  display: block;
 }
 
 #visitor-map .map-frame {
@@ -252,8 +253,14 @@ h1:before, .anchor:before {
 
 @media (max-width: 660px) {
   #visitor-map .map-stats {
-    padding-bottom: 12px;
-    align-items: stretch;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+    padding-bottom: 16px;
+  }
+
+  #visitor-map .map-stats > div:nth-child(odd) {
+    border-left: 0;
   }
 
   #visitor-map .map-stats strong {

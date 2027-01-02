@@ -426,6 +426,52 @@
   const hint = surface.querySelector('.map-hint');
   const [plus, minus, reset] = controls.querySelectorAll('button');
 
+  const bar = surface.querySelector('.map-stats');
+  let traffic = [], coverage = [];
+
+  function renderStatistics() {
+    const metrics = [...traffic, ...coverage];
+    bar.replaceChildren(...metrics.map(([label, value]) => {
+      const item = document.createElement('div');
+      const number = document.createElement('strong');
+      const caption = document.createElement('span');
+      number.textContent = value.toLocaleString('en-US');
+      caption.textContent = label;
+      item.append(number, caption);
+      return item;
+    }));
+    bar.hidden = !metrics.length;
+  }
+
+  // The published snapshot already combines all generations of the counter.
+  // Load it independently so an unavailable report never delays the map.
+  async function loadTraffic() {
+    for (const url of [bar.dataset.totals, bar.dataset.cdn]) {
+      if (!url) continue;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        const response = await fetch(url, {signal: controller.signal, referrerPolicy: 'no-referrer'});
+        if (!response.ok) continue;
+        const {visitors, pageviews, countries} = await response.json();
+        if (!Number.isSafeInteger(visitors) || visitors < 1 ||
+            !Number.isSafeInteger(pageviews) || pageviews < visitors) continue;
+        const counts = Object.entries(countries || {});
+        if (!counts.every(([code, n]) => /^[A-Z]{2}$/.test(code) && Number.isSafeInteger(n) && n > 0) ||
+            counts.reduce((sum, [, n]) => sum + n, 0) !== visitors) continue;
+        traffic = [['Visitors', visitors], ['Pageviews', pageviews]];
+        renderStatistics();
+        return;
+      } catch {
+        // Keep the coverage figures if neither snapshot is available.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  loadTraffic();
+
   // Save only public markers and coverage for the bundled map, never the terrain.
   function recoverMarkers(markers, regions, world, top) {
     const current = {markers, regions, world, top};
@@ -505,18 +551,10 @@
       viewport.appendChild(button);
     }
     const paint = visitorAtlas(geo, paths, world, top, cities, geo.dataset.root, projectY);
-    const bar = surface.querySelector('.map-stats');
-    Array.from(labels).slice(0, 2).forEach((label, i) => {
-      const item = document.createElement('div');
-      const number = document.createElement('strong');
-      const caption = document.createElement('span');
-      number.textContent = [cities.length, regions][i].toLocaleString('en-US');
-      caption.textContent = label.textContent;
-      item.append(number, caption);
-      bar.appendChild(item);
-    });
+    coverage = [['Countries / regions', regions], ['Mapped cities', cities.length]];
+    renderStatistics();
     surface.querySelector('.map-static').hidden = true;
-    bar.hidden = viewport.hidden = controls.hidden = false;
+    viewport.hidden = controls.hidden = false;
     surface.closest('#visitor-map').hidden = false;
     const limit = 128;
     const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -707,7 +745,8 @@
 
   const start = () => enhance().catch(() => {
     surface.querySelector('.map-static').hidden = false;
-    surface.querySelector('.map-stats').hidden = true;
+    coverage = [];
+    renderStatistics();
     viewport.hidden = controls.hidden = true;
   }).finally(() => {
     if (!image.onerror) document.getElementById('map-saved').hidden = false;

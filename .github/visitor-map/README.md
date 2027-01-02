@@ -19,7 +19,7 @@ The [verified recovery snapshot](flag-counter-recovery.json) fills the December 
 
 The first report must match or exceed the [initial totals](flag-counter-baseline.json). Later reports must also preserve all previous countries and cumulative counts. A missing page, duplicate country, total mismatch or decrease fails the backup. Check the failed run in Actions and retry after checking the source. No individual visits are stored. Differences between public snapshots may reveal daily changes.
 
-The homepage uses the live counter with up to 255 flags in eight columns. If the image fails to load, the page displays the last published snapshot. If the service serves a reset or placeholder image, set `flag_counter_archive: true` in `_config.yml` and publish the site to display the archive instead. Archive mode does not request the counting image. Revert this setting when the live counter is usable again.
+The homepage uses the [Mini counter](https://flagcounter.com/faq.html) next to the map credits. Its image links to the live statistics and records visits using the configured counter ID. The image shows the number of flags on the active counter. The archive still collects all country codes. If the image fails to load, a link to the last published snapshot takes its place. Set `flag_counter_archive: true` in `_config.yml` to omit the live request until the counter is usable again.
 
 To recover a past image locally, download the corresponding daily JSON and run `python .github/visitor-map/restore.py YYYY-MM-DD.json recovered.svg`. The image uses two-letter codes and can be opened offline. This recovers a display of the totals. It cannot restore records on Flag Counter's servers.
 
@@ -31,7 +31,7 @@ To recover a past image locally, download the corresponding daily JSON and run `
 
 The first successful switch preserves the previous total as one entry in `generations`. Each successful report replaces the entry for its own ID. The archive sums those entries by country and for pageviews. Retries and reused IDs cannot add the same snapshot twice. Use nonoverlapping, site-specific counters. There is no cross-counter visitor identification, and visits lost before a successful snapshot cannot be recovered.
 
-After a switch the site shows the latest combined snapshot above the live counter and its statistics link. The official service tracks the active counter only. A decrease under the same ID requires investigation and will never start a new generation automatically.
+After a switch the map shows the combined visitor and pageview totals from the latest successful backup. The official service tracks the active counter only. A decrease under the same ID requires investigation and will never start a new generation automatically.
 
 ## Configuration
 
@@ -88,7 +88,9 @@ The public archive contains aggregates. Comparing revisions may reveal daily cha
 
 The homepage shows the map independently of the tracking tag. If GitHub and the CDN both fail, it uses the [bundled map](../../assets/visitor-map/archive.svg) from 22 December 2026. A returning browser can reuse more recent public markers stored locally, subject to a 65,536-character limit. The saved view is labeled in the credits. Refresh the bundled file from a verified two-column `world.svg` when updating the site.
 
-Flag Counter and the map share an 800 px maximum width. The interactive map uses a 2∶1 viewport and a [Miller cylindrical projection](https://proj.org/en/stable/operations/projections/mill.html) from 84° N to approximately 58° S at the default zoom. The client projects terrain, water, boundaries, labels and markers together. The static SVG uses an equirectangular projection. The client reads the first two summary values from both current and older three-metric exports.
+The statistics bar reads **Visitors** and **Pageviews** from the latest validated Flag Counter snapshot. These figures refresh with the scheduled backups and can lag the live counter. Repeat visits can count again after the counter's visitor filter expires. If both snapshot sources fail validation or are unavailable, the map retains its coverage figures without showing placeholder traffic totals. **Countries / regions** covers the union of archived regional codes and GA4 coverage. **Mapped cities** counts displayed locations, including representative points. Neither city weights nor GA4 view counts contribute to the traffic figures.
+
+The map has an 800 px maximum width. The interactive map uses a 2∶1 viewport and a [Miller cylindrical projection](https://proj.org/en/stable/operations/projections/mill.html) from 84° N to approximately 58° S at the default zoom. The client projects terrain, water, boundaries, labels and markers together. The static SVG uses an equirectangular projection. The client reads the first two summary values from both current and older three-metric exports.
 
 - Hover over, tap or focus a marker to see its city and country. Select a group of nearby markers to zoom in. Marker centers stay at their GeoNames coordinates.
 - Double-click the map background or use **+** to zoom in. Drag or scroll when zoomed in. Select **Reset view** or press **Esc** to return to the overview.
